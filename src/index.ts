@@ -13,6 +13,17 @@ export {
   isFinalDeliveryStatus,
 } from "./check-status.ts";
 export type { CheckStatusQuery, DeliveryStatus, SmsDeliveryStatus } from "./check-status.ts";
+export {
+  DEFAULT_CALLBACK_MAX_AGE_SECONDS,
+  parseDeliveryStatusCallback,
+  verifyCallbackSignature,
+  verifyDeliveryStatusCallback,
+} from "./callbacks.ts";
+export type {
+  CallbackSignatureParts,
+  DeliveryStatusCallback,
+  VerifyDeliveryStatusCallbackOptions,
+} from "./callbacks.ts";
 export { MAX_MESSAGES_PAGE_LIMIT } from "./list-messages.ts";
 export type { ListMessagesQuery, Message, MessagesPage } from "./list-messages.ts";
 export type {
@@ -31,6 +42,7 @@ export {
   RayoSmsConnectionError,
   RayoSmsError,
   RayoSmsInvalidArgumentError,
+  RayoSmsSignatureError,
   RayoSmsTimeoutError,
 } from "./errors.ts";
 export type { RayoSmsApiErrorDetails } from "./errors.ts";

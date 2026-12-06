@@ -1,6 +1,8 @@
 import { describe, expectTypeOf, it } from "vitest";
 import type {
   DeleteScheduleResult,
+  DeliveryStatus,
+  DeliveryStatusCallback,
   Message,
   MessagesPage,
   ScheduleState,
@@ -63,7 +65,11 @@ describe("generated OpenAPI types", () => {
     expectTypeOf<ScheduleState>().toEqualTypeOf<"active" | "disabled" | "expired">();
   });
 
-  it("describe the delivery status callback", () => {
+  it("describe the delivery status callback, with its optional ids", () => {
     expectTypeOf<components["schemas"]>().toHaveProperty("DeliveryStatusCallback");
+    expectTypeOf<DeliveryStatusCallback["internalSmsOutDeliveryId"]>().toEqualTypeOf<string>();
+    expectTypeOf<DeliveryStatusCallback["status"]>().toEqualTypeOf<DeliveryStatus>();
+    expectTypeOf<DeliveryStatusCallback["clientRequestId"]>().toEqualTypeOf<string | undefined>();
+    expectTypeOf<DeliveryStatusCallback["errorDescription"]>().toEqualTypeOf<string | undefined>();
   });
 });

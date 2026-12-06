@@ -67,3 +67,12 @@ export class RayoSmsConnectionError extends RayoSmsError {
 export class RayoSmsTimeoutError extends RayoSmsConnectionError {
   override name = "RayoSmsTimeoutError";
 }
+
+/**
+ * A delivery status callback failed its check: the signature header or the `Date` header is
+ * missing, the signature does not match any signing secret, or the `Date` is too far from now.
+ * Answer such a request with `401` and ignore its payload.
+ */
+export class RayoSmsSignatureError extends RayoSmsError {
+  override name = "RayoSmsSignatureError";
+}
