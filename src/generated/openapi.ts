@@ -308,12 +308,17 @@ export interface paths {
          *     API request will return the status of each one of the outgoing message
          *     that belongs to the specified SMS request.
          *
-         *     The SMS Request can be located by one, but not both, of the following:
+         *     The SMS Request can be located by one of the following:
          *
          *     1. `clientRequestId`. This should be the `clientRequestId` that you specified when
-         *     you sent the request.
+         *     you sent the request. It doesn't have to be unique: if you sent more than one SMS Request
+         *     with the same `clientRequestId` (e.g. a resend, or each run of a recurring schedule), you get
+         *     back the outgoing SMS of all of them, each with its own `smsServerRequestId`.
          *     2. `smsServerRequestId`. This should be the `smsServerRequestId` that you got back
          *     in the response of the send request.
+         *
+         *     If you send both, the SMS Request is located by `clientRequestId` and `smsServerRequestId`
+         *     is ignored. An empty `clientRequestId` counts as not sent.
          *
          *     The HTTP Request should have the following headers, as a minimum requirement:
          *
@@ -343,7 +348,7 @@ export interface paths {
          *     | Name | Type | Description |
          *     | --- | --- | --- |
          *     | `smsServerRequestId` | string | The SMS Server Request Id of the original SMS Request |
-         *     | `clientRequestId` | string | The Client Request Id that you have assigned to the SMS Request |
+         *     | `clientRequestId` | string or null | The Client Request Id that you have assigned to the SMS Request, or `null` if the SMS Request was sent without a `clientRequestId` |
          *     | `internalSmsOutDeliveryId` | string | Unique identifier of the outgoing SMS |
          *     | `mobileNumber` | string | The destination mobile number for the specific outgoing SMS |
          *     | `status` | string | The delivery status of the outgoing SMS. See below the table with possible values |
@@ -375,9 +380,18 @@ export interface paths {
          *
          *     With regards to error handling, read the corresponding **Errors** section above.
          *
-         *     Note, that if you specify a `clientRequestId` and/or an `smsServerRequestId` that does not match
-         *     any SMS Request in your account, the API request will return HTTP Response Status code `404` and
-         *     the response body will be:
+         *     Note, that if the identifier used to locate the SMS Request (`clientRequestId`, or `smsServerRequestId`
+         *     when you don't send a `clientRequestId`) matches no outgoing SMS in your account, the API request will
+         *     return HTTP Response Status code `404`. That happens when:
+         *
+         *     - it matches no SMS Request in your account;
+         *     - the SMS Request is still being processed: right after `send_sms` returns, its outgoing SMS may not
+         *     exist yet. Try again shortly;
+         *     - the SMS is scheduled for later: there is no SMS Request until the schedule sends it;
+         *     - the SMS Request produced no outgoing SMS, e.g. no recipient was valid, or the same message had
+         *     already been sent to the recipients recently. This `404` is permanent.
+         *
+         *     The response body will be:
          *
          *     ```json
          *     {
@@ -825,8 +839,12 @@ export interface components {
         SmsDeliveryStatus: {
             /** @description The SMS Server Request Id of the original SMS Request */
             smsServerRequestId: string;
-            /** @description The Client Request Id that you have assigned to the SMS Request */
-            clientRequestId: string;
+            /**
+             * @description The Client Request Id that you have assigned to the SMS Request, or `null` if the SMS Request was sent without a `clientRequestId`.
+             *     Until December 2026 this specification declared it as a non-null string. The API's responses did not change, but code
+             *     generated from the specification may need a `null` check.
+             */
+            clientRequestId: string | null;
             /** @description Unique identifier of the outgoing SMS */
             internalSmsOutDeliveryId: string;
             /** @description The destination mobile number for the specific outgoing SMS */
@@ -929,8 +947,12 @@ export interface components {
             /** @description This is the mobile number that the SMS has been sent out to. */
             mobileNumber: string;
             status: components["schemas"]["DeliveryStatus"];
-            /** @description Usually it contains `no error` but it may contain an error description if the status implies an error. */
-            errorDescription: string;
+            /**
+             * @description Usually it contains `no error` but it may contain an error description if the status implies an error. It is left out when no error description has been recorded.
+             *     Until December 2026 this specification declared it as required. The callbacks did not change, but code generated from the
+             *     specification may need a check for a missing value.
+             */
+            errorDescription?: string;
             /**
              * Format: date-time
              * @description UTC RFC3339 timestamp for when the SMS request was received.
@@ -1072,13 +1094,17 @@ export interface components {
         SmsRequestScheduleId: string;
         /**
          * @description Business identifier assigned to the SMS request by the client. Supply
-         *     this parameter or `smsServerRequestId`, but not both.
+         *     this parameter or `smsServerRequestId`. If you supply both, this one
+         *     is used and `smsServerRequestId` is ignored, unless this one is empty. It returns the outgoing SMS
+         *     of every SMS request sent with this `clientRequestId`, each with its
+         *     own `smsServerRequestId`.
          * @example 20240316203045
          */
         ClientRequestId: string;
         /**
          * @description Unique SMS request identifier returned by the server. Supply this
-         *     parameter or `clientRequestId`, but not both.
+         *     parameter or `clientRequestId`. It is ignored when you also supply a
+         *     non-empty `clientRequestId`.
          * @example cc479845-0f15-4ae7-b645-6ef6489868c1
          */
         SmsServerRequestId: string;
@@ -1096,7 +1122,11 @@ export interface components {
         CallbackMobileNumber: string;
         /** @description This is the delivery status of the outgoing SMS. Read about the possible values above. */
         CallbackStatus: components["schemas"]["DeliveryStatus"];
-        /** @description Usually it contains `no error` but it may contain an error description if the status implies an error. */
+        /**
+         * @description Usually it contains `no error` but it may contain an error description if the status implies an error. It is left out when no error description has been recorded.
+         *     Until December 2026 this specification declared it as required. The callbacks did not change, but code generated from the
+         *     specification may need a check for a missing value.
+         */
         CallbackErrorDescription: string;
         /** @description UTC RFC3339 timestamp for when the SMS request was received. */
         CallbackRequestTimestamp: string;
@@ -1307,13 +1337,17 @@ export interface operations {
             query?: {
                 /**
                  * @description Business identifier assigned to the SMS request by the client. Supply
-                 *     this parameter or `smsServerRequestId`, but not both.
+                 *     this parameter or `smsServerRequestId`. If you supply both, this one
+                 *     is used and `smsServerRequestId` is ignored, unless this one is empty. It returns the outgoing SMS
+                 *     of every SMS request sent with this `clientRequestId`, each with its
+                 *     own `smsServerRequestId`.
                  * @example 20240316203045
                  */
                 clientRequestId?: components["parameters"]["ClientRequestId"];
                 /**
                  * @description Unique SMS request identifier returned by the server. Supply this
-                 *     parameter or `clientRequestId`, but not both.
+                 *     parameter or `clientRequestId`. It is ignored when you also supply a
+                 *     non-empty `clientRequestId`.
                  * @example cc479845-0f15-4ae7-b645-6ef6489868c1
                  */
                 smsServerRequestId?: components["parameters"]["SmsServerRequestId"];
@@ -1331,7 +1365,7 @@ export interface operations {
              *     | Name | Type | Description |
              *     | --- | --- | --- |
              *     | `smsServerRequestId` | string | The SMS Server Request Id of the original SMS Request |
-             *     | `clientRequestId` | string | The Client Request Id that you have assigned to the SMS Request |
+             *     | `clientRequestId` | string or null | The Client Request Id that you have assigned to the SMS Request, or `null` if the SMS Request was sent without a `clientRequestId` |
              *     | `internalSmsOutDeliveryId` | string | Unique identifier of the outgoing SMS |
              *     | `mobileNumber` | string | The destination mobile number for the specific outgoing SMS |
              *     | `status` | string | The delivery status of the outgoing SMS. |
@@ -1357,8 +1391,13 @@ export interface operations {
             };
             401: components["responses"]["Unauthorized"];
             /**
-             * @description If you specify a `clientRequestId` and/or an `smsServerRequestId` that does not match
-             *     any SMS Request in your account, the API request will return HTTP Response Status code `404`.
+             * @description If the identifier used to locate the SMS Request (`clientRequestId`, or `smsServerRequestId`
+             *     when you don't send a `clientRequestId`) matches no outgoing SMS in your account, the API
+             *     request will return HTTP Response Status code `404`. That happens when it matches no SMS
+             *     Request, while the SMS Request is still being processed (try again shortly), while the SMS is
+             *     scheduled for later (there is no SMS Request until the schedule sends it), and, permanently,
+             *     when the SMS Request produced no outgoing SMS (e.g. no recipient was valid, or the same message
+             *     had already been sent to the recipients recently).
              */
             404: {
                 headers: {
@@ -1656,8 +1695,12 @@ export interface operations {
                 mobileNumber: components["parameters"]["CallbackMobileNumber"];
                 /** @description This is the delivery status of the outgoing SMS. Read about the possible values above. */
                 status: components["parameters"]["CallbackStatus"];
-                /** @description Usually it contains `no error` but it may contain an error description if the status implies an error. */
-                errorDescription: components["parameters"]["CallbackErrorDescription"];
+                /**
+                 * @description Usually it contains `no error` but it may contain an error description if the status implies an error. It is left out when no error description has been recorded.
+                 *     Until December 2026 this specification declared it as required. The callbacks did not change, but code generated from the
+                 *     specification may need a check for a missing value.
+                 */
+                errorDescription?: components["parameters"]["CallbackErrorDescription"];
                 /** @description UTC RFC3339 timestamp for when the SMS request was received. */
                 requestTimestamp: components["parameters"]["CallbackRequestTimestamp"];
                 /** @description Legacy RFC822 timestamp for when the SMS request was received. */

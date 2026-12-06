@@ -3,8 +3,8 @@
 Official TypeScript and JavaScript SDK for the Rayo SMS Gateway API.
 
 > **Status: in development, not yet on npm.** You can send an SMS now or schedule it, once or
-> repeatedly. Checking the balance and delivery status, listing sent messages and credit orders,
-> managing schedules, and verifying delivery status callbacks come next. Until the first release,
+> repeatedly, check its delivery status and check your balance. Listing sent messages and credit
+> orders, managing schedules, and verifying delivery status callbacks come next. Until the first release,
 > use the [PHP SDK](https://github.com/Rayo-SMS/rayo-sms-php-sdk) or the HTTP API directly.
 
 - **One package for JavaScript and TypeScript.** Written in TypeScript and published as compiled
@@ -53,12 +53,13 @@ const { smsServerRequestId } = await client.sendSms({
 
 CommonJS works the same way: `const { RayoSmsClient } = require("@rayo-sms/sdk");`.
 
-| Option      | Description                                                                                                                                                                 |
-| ----------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `apiKey`    | Required. Your API key. A leading `Bearer ` is ignored.                                                                                                                     |
-| `baseUrl`   | Required. `https://<base-url>`, with or without the `/v1` path. Plain `http` only for local development hosts (`localhost`, `*.localhost`, `*.test`, `127.0.0.1`, `[::1]`). |
-| `timeoutMs` | How long to wait for each response, in milliseconds, up to `2147483647` (about 24.8 days). Defaults to `10000`.                                                             |
-| `fetch`     | A `fetch` to use instead of the runtime's, for example to go through a proxy.                                                                                               |
+| Option       | Description                                                                                                                                                                 |
+| ------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `apiKey`     | Required. Your API key. A leading `Bearer ` is ignored.                                                                                                                     |
+| `baseUrl`    | Required. `https://<base-url>`, with or without the `/v1` path. Plain `http` only for local development hosts (`localhost`, `*.localhost`, `*.test`, `127.0.0.1`, `[::1]`). |
+| `timeoutMs`  | How long to wait for each response, in milliseconds, up to `2147483647` (about 24.8 days). Defaults to `10000`.                                                             |
+| `fetch`      | A `fetch` to use instead of the runtime's, for example to go through a proxy.                                                                                               |
+| `maxRetries` | How many times to retry a read request that failed with a connection error, a timeout, `429` or a `5xx`: `0` to `10`. Defaults to `2`. Sends are never retried.             |
 
 ## Sending an SMS (`POST /v1/send_sms`)
 
@@ -132,6 +133,56 @@ await client.sendSms({
 });
 ```
 
+## Checking delivery status (`GET /v1/check_status`)
+
+Look a request up by the `smsServerRequestId` that `sendSms()` returned, or by the `clientRequestId`
+you sent it with. Give one of the two: the SDK rejects both, so it is clear which one is used. You get
+one status per recipient:
+
+```ts
+import { isFinalDeliveryStatus } from "@rayo-sms/sdk";
+
+const statuses = await client.checkStatus({ clientRequestId: "order-1001" });
+// [{ smsServerRequestId, clientRequestId, internalSmsOutDeliveryId, mobileNumber, status }]
+
+for (const { mobileNumber, status } of statuses) {
+  console.log(mobileNumber, status, isFinalDeliveryStatus(status) ? "final" : "may still change");
+}
+```
+
+| Status               | Meaning                                            | Final |
+| -------------------- | -------------------------------------------------- | ----- |
+| `new`, `temp_locked` | Accepted, not yet sent.                            | No    |
+| `error`              | A temporary error: the SMS will be tried again.    | No    |
+| `sent`               | Sent out, waiting for the delivery report.         | No    |
+| `delivered`          | Delivered to the handset.                          | Yes   |
+| `not_delivered`      | Sent out, but not delivered.                       | Yes   |
+| `unknown_delivery`   | Sent out, but whether it was delivered is unknown. | Yes   |
+| `failure`            | Every attempt to send it failed.                   | Yes   |
+| `processing_error`   | It could not be processed and was not sent.        | Yes   |
+
+`DELIVERY_STATUSES` and `FINAL_DELIVERY_STATUSES` list them.
+
+- A `clientRequestId` doesn't have to be unique. If you sent more than one request with it (e.g. a
+  resend, or each run of a recurring schedule), you get the SMS of all of them; tell them apart by
+  `smsServerRequestId`.
+- `clientRequestId` is `null` for a request sent without one.
+- When no SMS is found, `checkStatus()` rejects with a `RayoSmsApiError` whose `status` is `404`. That
+  doesn't always mean the id is wrong: the API creates a request's SMS moments after accepting it, and
+  a scheduled SMS has none until the schedule sends it, so try again later. It stays `404` for good
+  when the request produced no SMS, e.g. no recipient was valid, or the same message had already been
+  sent to the recipients recently.
+
+To be told about status changes instead of asking, set `callbackWhenProcessedFlag` when sending and
+receive the delivery status callbacks at your account's callback URL.
+
+## Checking the balance (`GET /v1/balance_in_credits`)
+
+```ts
+const { balance } = await client.getBalance();
+if (balance.credits < 100) console.warn("Fewer than 100 credits left");
+```
+
 ## Errors
 
 Every error the SDK throws is a `RayoSmsError`. Check the subclass to tell them apart:
@@ -161,9 +212,16 @@ try {
 
 ### Retries
 
-`sendSms()` never retries by itself. A request that timed out or failed with a `5xx` may still have
-been accepted, and sending it again could deliver the SMS twice. Give every SMS a `clientRequestId`,
-and before sending one again, check whether the API already has it.
+Read requests, such as `checkStatus()` and `getBalance()`, are retried automatically when they fail
+with a connection error, a timeout, `429` or a `5xx`: twice by default (set `maxRetries` to change
+it). The client waits about 0.5 s before the first retry and twice as long before each further one,
+or as long as the API's `Retry-After` header asks, up to a minute.
+
+`sendSms()` is never retried. A send that timed out or failed with a `5xx` may still have been
+accepted, and sending it again could deliver the SMS twice. Give every SMS a `clientRequestId`, and
+before sending one again, look it up with `checkStatus({ clientRequestId })`. The API creates a
+request's outgoing SMS moments after accepting it, so wait a little (a minute is plenty) before you
+take a `404` to mean it was not accepted. A scheduled SMS stays `404` until the schedule sends it.
 
 ## Cancelling a call
 

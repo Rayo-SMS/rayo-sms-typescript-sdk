@@ -1,5 +1,5 @@
 import { describe, expectTypeOf, it } from "vitest";
-import type { components, paths } from "../src/index.ts";
+import type { SmsDeliveryStatus, components, paths } from "../src/index.ts";
 
 type SendSmsRequest = components["schemas"]["SendSmsRequest"];
 
@@ -19,6 +19,10 @@ describe("generated OpenAPI types", () => {
     expectTypeOf<paths>().toHaveProperty("/v1/messages");
     expectTypeOf<paths>().toHaveProperty("/v1/sms_credit_sales");
     expectTypeOf<paths>().toHaveProperty("/v1/sms_request_schedules/{id}");
+  });
+
+  it("let a status's clientRequestId be null", () => {
+    expectTypeOf<SmsDeliveryStatus["clientRequestId"]>().toEqualTypeOf<string | null>();
   });
 
   it("describe the delivery status callback", () => {
