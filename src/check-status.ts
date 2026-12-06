@@ -44,15 +44,17 @@ export function isFinalDeliveryStatus(status: string): boolean {
   return (FINAL_DELIVERY_STATUSES as readonly string[]).includes(status);
 }
 
-type ApiSmsDeliveryStatus = components["schemas"]["SmsDeliveryStatus"];
+/**
+ * The status of one outgoing SMS: one per recipient of each request found. `clientRequestId` is
+ * `null` when the request was sent without one.
+ */
+export type SmsDeliveryStatus = components["schemas"]["SmsDeliveryStatus"];
 
-/** The status of one outgoing SMS of a request: one per recipient. */
-export interface SmsDeliveryStatus extends Omit<ApiSmsDeliveryStatus, "clientRequestId"> {
-  /** The `clientRequestId` the SMS was sent with, or `null` when it was sent without one. */
-  clientRequestId: string | null;
-}
-
-/** Which request {@link RayoSmsClient.checkStatus} looks up: give exactly one of the two ids. */
+/**
+ * Which requests {@link RayoSmsClient.checkStatus} looks up: give exactly one of the two ids. The API
+ * would accept both and ignore `smsServerRequestId`; the SDK rejects both, so it is clear which id is
+ * used.
+ */
 export type CheckStatusQuery =
   | {
       /** The `smsServerRequestId` that `sendSms()` returned. */
@@ -60,7 +62,10 @@ export type CheckStatusQuery =
       clientRequestId?: undefined;
     }
   | {
-      /** The `clientRequestId` you sent the SMS with. */
+      /**
+       * The `clientRequestId` you sent the SMS with. It need not be unique: every request sent with
+       * it is found, each with its own `smsServerRequestId`.
+       */
       clientRequestId: string;
       smsServerRequestId?: undefined;
     };
