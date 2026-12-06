@@ -26,6 +26,9 @@ function isObject(value: Json | undefined): value is JsonObject {
 
 async function loadSpec(source: string): Promise<JsonObject> {
   let text: string;
+  if (/^[a-z][a-z0-9+.-]*:\/\//i.test(source) && !source.startsWith("https://")) {
+    throw new Error(`${source}: give a local path or an https URL`);
+  }
   if (source.startsWith("https://")) {
     const response = await fetch(source);
     if (!response.ok)
@@ -39,20 +42,26 @@ async function loadSpec(source: string): Promise<JsonObject> {
   return spec;
 }
 
-/** The brand's name and domains, as the spec's info and servers sections give them. */
+/**
+ * The brand's name, from the spec's title, and its domains, from the servers section: each server
+ * host's last two labels (`api.example.com` gives `example.com`), which the brand's other hosts
+ * share. Each domain also counts with dashes for dots, as in the signature header
+ * `X-app-example-com-Signature`. Hosts the spec merely links to, such as developer.mozilla.org, are
+ * not the brand's and are left alone.
+ */
 function brandMarkers(spec: JsonObject): string[] {
   const info = isObject(spec.info) ? spec.info : {};
   const markers = new Set<string>();
-  if (typeof info.title === "string") markers.add(info.title.replace(/\s+API$/, ""));
-  const text = JSON.stringify([info, spec.servers ?? null]);
-  for (const [, host] of text.matchAll(/https?:\/\/([a-z0-9.-]+)/gi)) {
-    if (!host) continue;
-    const domain = host.replace(/^(www|api|app|sms|sms-api)\./, "");
-    for (const name of [host, domain]) {
-      markers.add(name);
-      markers.add(name.replaceAll(".", "-"));
-    }
+  if (typeof info.title === "string") markers.add(info.title.replace(/\s+API$/, "").trim());
+  const servers = Array.isArray(spec.servers) ? spec.servers : [];
+  for (const server of servers) {
+    if (!isObject(server) || typeof server.url !== "string") continue;
+    const domain = new URL(server.url).hostname.split(".").slice(-2).join(".");
+    markers.add(domain);
+    markers.add(domain.replaceAll(".", "-"));
   }
+  if (markers.size === 0)
+    throw new Error("The spec has neither a title nor servers to find the brand in");
   return [...markers].filter((marker) => marker.length > 0);
 }
 
@@ -65,7 +74,11 @@ function isBrandParameter(value: Json | undefined, markers: string[]): boolean {
   return isObject(value) && typeof value.name === "string" && mentionsBrand(value.name, markers);
 }
 
-/** Removes brand-specific content in place and returns the removed component parameter refs. */
+/**
+ * Removes brand-specific content in place: code samples, descriptions and summaries that name the
+ * brand, parameters whose name does, and array items that refer to the component parameters in
+ * `removedRefs`, which the caller has already removed.
+ */
 function neutralise(node: Json, markers: string[], removedRefs: Set<string>): void {
   if (Array.isArray(node)) {
     for (let i = node.length - 1; i >= 0; i--) {
