@@ -134,7 +134,8 @@ async function main(): Promise<void> {
     " */",
     "",
   ].join("\n");
-  const output = header + astToString(await openapiTS(spec as never));
+  const output =
+    header + astToString(await openapiTS(spec as never, { defaultNonNullable: false }));
 
   const leaks = markers.filter((marker) => mentionsBrand(output, [marker]));
   if (leaks.length > 0) {

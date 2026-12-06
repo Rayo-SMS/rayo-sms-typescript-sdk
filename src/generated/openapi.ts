@@ -682,12 +682,12 @@ export interface components {
              * @description Default `false`. When `true`, SMS server will call the callback api endpoint to report back the status of delivery. You must have set up a callback api in the application settings.
              * @default false
              */
-            callbackWhenProcessedFlag: boolean;
+            callbackWhenProcessedFlag?: boolean;
             /**
              * @description Default `false`. When `true`, the SMS will not actually be delivered. This can be used to test the integration without consuming credits.
              * @default false
              */
-            simulateSendFlag: boolean;
+            simulateSendFlag?: boolean;
             /** @description Omit for immediate delivery. Otherwise choose exactly one one-off or recurring schedule shape. */
             schedule?: {
                 /** @enum {string} */
