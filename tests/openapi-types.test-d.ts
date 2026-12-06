@@ -1,5 +1,12 @@
 import { describe, expectTypeOf, it } from "vitest";
-import type { SmsDeliveryStatus, components, paths } from "../src/index.ts";
+import type {
+  Message,
+  MessagesPage,
+  SmsCreditSale,
+  SmsDeliveryStatus,
+  components,
+  paths,
+} from "../src/index.ts";
 
 type SendSmsRequest = components["schemas"]["SendSmsRequest"];
 
@@ -23,6 +30,22 @@ describe("generated OpenAPI types", () => {
 
   it("let a status's clientRequestId be null", () => {
     expectTypeOf<SmsDeliveryStatus["clientRequestId"]>().toEqualTypeOf<string | null>();
+  });
+
+  it("describe a listed message, with its nullable ids and optional text", () => {
+    expectTypeOf<Message["smsServerRequestId"]>().toEqualTypeOf<string | null>();
+    expectTypeOf<Message["smsRequestScheduleId"]>().toEqualTypeOf<string | null>();
+    expectTypeOf<Message["clientRequestId"]>().toEqualTypeOf<string | null>();
+    expectTypeOf<Message["errorDescription"]>().toEqualTypeOf<string | null>();
+    expectTypeOf<Message["message"]>().toEqualTypeOf<string | undefined>();
+    expectTypeOf<MessagesPage["pagination"]["nextCursor"]>().toEqualTypeOf<string | null>();
+  });
+
+  it("describe a credit order", () => {
+    expectTypeOf<SmsCreditSale["numberOfCredits"]>().toEqualTypeOf<number>();
+    expectTypeOf<SmsCreditSale["sourceSmsCreditSaleId"]>().toEqualTypeOf<
+      string | null | undefined
+    >();
   });
 
   it("describe the delivery status callback", () => {

@@ -197,6 +197,32 @@ describe("retries of read requests", () => {
     expect(await result).toBe(reason);
     expect(requests).toHaveLength(1);
   });
+
+  it("retries a page of a list in the middle of a loop, yielding every item once", async () => {
+    const page = (ids: string[], nextCursor: string | null): Response =>
+      json(200, {
+        messages: ids.map((id) => ({ id })),
+        pagination: { limit: 25, sort: "asc", hasMore: nextCursor !== null, nextCursor },
+      });
+    const { fetch, requests } = sequence(
+      page(["m1", "m2"], "c2"),
+      json(503, {}),
+      page(["m3"], null),
+    );
+    const ids: string[] = [];
+    const loop = (async () => {
+      for await (const { id } of clientWith(fetch).messages()) ids.push(id);
+    })();
+    await vi.runAllTimersAsync();
+    await loop;
+
+    expect(ids).toEqual(["m1", "m2", "m3"]);
+    expect(requests.map((request) => new URL(request.url).searchParams.get("cursor"))).toEqual([
+      null,
+      "c2",
+      "c2",
+    ]);
+  });
 });
 
 describe("sends", () => {

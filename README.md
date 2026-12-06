@@ -3,8 +3,8 @@
 Official TypeScript and JavaScript SDK for the Rayo SMS Gateway API.
 
 > **Status: in development, not yet on npm.** You can send an SMS now or schedule it, once or
-> repeatedly, check its delivery status and check your balance. Listing sent messages and credit
-> orders, managing schedules, and verifying delivery status callbacks come next. Until the first release,
+> repeatedly, check its delivery status, check your balance, and list your sent messages and credit
+> orders. Managing schedules and verifying delivery status callbacks come next. Until the first release,
 > use the [PHP SDK](https://github.com/Rayo-SMS/rayo-sms-php-sdk) or the HTTP API directly.
 
 - **One package for JavaScript and TypeScript.** Written in TypeScript and published as compiled
@@ -136,8 +136,8 @@ await client.sendSms({
 ## Checking delivery status (`GET /v1/check_status`)
 
 Look a request up by the `smsServerRequestId` that `sendSms()` returned, or by the `clientRequestId`
-you sent it with. Give one of the two: the SDK rejects both, so it is clear which one is used. You get
-one status per recipient:
+you sent it with, exactly as you sent it (the SDK doesn't trim it). Give one of the two: the SDK
+rejects both, so it is clear which one is used. You get one status per recipient:
 
 ```ts
 import { isFinalDeliveryStatus } from "@rayo-sms/sdk";
@@ -183,6 +183,65 @@ const { balance } = await client.getBalance();
 if (balance.credits < 100) console.warn("Fewer than 100 credits left");
 ```
 
+## Listing messages (`GET /v1/messages`)
+
+List the SMS your account sent, with their delivery status. Loop over every message that matches
+the query with `for await`; the client fetches the pages one at a time, only as the loop needs them,
+and stopping the loop early fetches no further page:
+
+```ts
+for await (const message of client.messages({
+  dateFrom: "2026-12-01T00:00:00+02:00",
+  status: ["not_delivered", "failure"],
+})) {
+  console.log(message.mobileNumber, message.status, message.errorDescription);
+}
+```
+
+Or get one page at a time with `listMessages()`, and pass its `pagination.nextCursor` as `cursor`,
+with the same query, to get the next. `nextCursor` is `null` on the last page:
+
+```ts
+const query = { sort: "desc", limit: 100 } as const;
+let page = await client.listMessages(query);
+while (page.pagination.nextCursor !== null) {
+  page = await client.listMessages({ ...query, cursor: page.pagination.nextCursor });
+}
+```
+
+Every field of the query is optional:
+
+| Field                  | Description                                                                                                      |
+| ---------------------- | ---------------------------------------------------------------------------------------------------------------- |
+| `sort`                 | `asc` (the default) returns the oldest first, `desc` the newest.                                                 |
+| `limit`                | The most messages in a page: `1` to `100`. Defaults to `25`.                                                     |
+| `dateFrom`, `dateTo`   | Only messages created at or after `dateFrom` and before `dateTo`: a `Date` or an RFC 3339 string with an offset. |
+| `status`               | Only messages in this delivery status, or in one of these.                                                       |
+| `mobileNumber`         | Only messages to a mobile number that ends with these digits, optionally after a `+`.                            |
+| `clientRequestId`      | Only messages sent with exactly this `clientRequestId`.                                                          |
+| `smsServerRequestId`   | Only messages of this request, or of these requests (up to 100).                                                 |
+| `smsRequestScheduleId` | Only messages sent by this schedule.                                                                             |
+| `returnMessageContent` | `true` also returns each message's text, in `message`, and whether it has been masked, in `masked`.              |
+| `cursor`               | The previous page's `pagination.nextCursor`.                                                                     |
+
+A message's `id` is the `internalSmsOutDeliveryId` of `checkStatus()` and of the delivery status
+callback. Every timestamp comes twice, in UTC (`createdAtUtc`) and in your account's time zone
+(`createdAtInUserTimeZone`, with the page's `timeZone`).
+
+## Listing credit orders (`GET /v1/sms_credit_sales`)
+
+The same way, with `smsCreditSales()` to loop over every order and `listSmsCreditSales()` for one
+page of up to 25. The query takes `sort`, `dateFrom` and `dateTo` (when the order was sold) and
+`cursor`:
+
+```ts
+let credits = 0;
+for await (const sale of client.smsCreditSales({ dateFrom: new Date("2026-01-01T00:00:00Z") })) {
+  credits += sale.numberOfCredits;
+  console.log(sale.soldAtInUserTimeZone, sale.amountPaid, sale.currency, sale.paymentMethod);
+}
+```
+
 ## Errors
 
 Every error the SDK throws is a `RayoSmsError`. Check the subclass to tell them apart:
@@ -212,7 +271,7 @@ try {
 
 ### Retries
 
-Read requests, such as `checkStatus()` and `getBalance()`, are retried automatically when they fail
+Read requests, such as `checkStatus()`, `getBalance()` and every page of a list, are retried automatically when they fail
 with a connection error, a timeout, `429` or a `5xx`: twice by default (set `maxRetries` to change
 it). The client waits about 0.5 s before the first retry and twice as long before each further one,
 or as long as the API's `Retry-After` header asks, up to a minute.
@@ -231,6 +290,8 @@ reason:
 ```ts
 await client.sendSms(request, { signal: AbortSignal.timeout(3_000) });
 ```
+
+The signal given to `messages()` or `smsCreditSales()` cancels the whole loop, whichever page it is on.
 
 ## Contributing
 

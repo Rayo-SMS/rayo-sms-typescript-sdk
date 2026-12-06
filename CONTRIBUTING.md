@@ -62,6 +62,9 @@ npm ci
 │   │   └── openapi.ts           # Generated API types: never edit by hand
 │   ├── index.ts                 # The package's public exports
 │   ├── is-record.ts             # Internal JSON object check
+│   ├── list-messages.ts         # GET /v1/messages: query, message and page types, checks
+│   ├── list-sms-credit-sales.ts # GET /v1/sms_credit_sales: query, order and page types, checks
+│   ├── pagination.ts            # Shared list query checks and the page-by-page iterator
 │   ├── rfc3339.ts               # Internal RFC 3339 date-time check
 │   ├── send-sms.ts              # POST /v1/send_sms: request and result types, checks
 │   └── version.ts               # The SDK version, sent in the User-Agent header
@@ -70,6 +73,8 @@ npm ci
 │   ├── check-status.test.ts     # checkStatus() and the delivery status helpers
 │   ├── client.test.ts           # Client options, requests, errors, timeouts, cancelling
 │   ├── helpers.ts               # A fake fetch and test values
+│   ├── list-messages.test.ts    # listMessages() and messages(): queries, pages, iteration
+│   ├── list-sms-credit-sales.test.ts # listSmsCreditSales() and smsCreditSales()
 │   ├── openapi-types.test-d.ts  # Type tests for the generated types
 │   ├── retries.test.ts          # Retries of read requests, and none for sends
 │   ├── send-sms.test.ts         # sendSms() requests, schedules and checks

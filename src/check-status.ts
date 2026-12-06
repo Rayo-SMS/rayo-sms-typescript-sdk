@@ -63,8 +63,9 @@ export type CheckStatusQuery =
     }
   | {
       /**
-       * The `clientRequestId` you sent the SMS with. It need not be unique: every request sent with
-       * it is found, each with its own `smsServerRequestId`.
+       * The `clientRequestId` you sent the SMS with, exactly (it is sent as it is, untrimmed). It
+       * need not be unique: every request sent with it is found, each with its own
+       * `smsServerRequestId`.
        */
       clientRequestId: string;
       smsServerRequestId?: undefined;
@@ -90,7 +91,7 @@ export function toCheckStatusParameters(query: CheckStatusQuery): Record<string,
   if (typeof value !== "string" || value.trim() === "") {
     throw new RayoSmsInvalidArgumentError(`The '${name}' field must be a non-empty string.`);
   }
-  return { [name]: value.trim() };
+  return { [name]: value };
 }
 
 /** Returns the statuses in a check_status response, or throws if the body is not a list. */

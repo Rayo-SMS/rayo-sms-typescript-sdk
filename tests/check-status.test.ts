@@ -41,12 +41,12 @@ describe("checkStatus", () => {
     expect(requests[0]?.headers.get("Content-Type")).toBeNull();
   });
 
-  it("looks a request up by its clientRequestId, trimmed and URL-encoded", async () => {
+  it("looks a request up by its clientRequestId, as it is and URL-encoded", async () => {
     const { fetch, requests } = fakeFetch(() => json(200, STATUSES));
     await clientWith(fetch).checkStatus({ clientRequestId: " order #1/2 & more " });
 
     const url = new URL(requests[0]?.url ?? "");
-    expect(url.searchParams.get("clientRequestId")).toBe("order #1/2 & more");
+    expect(url.searchParams.get("clientRequestId")).toBe(" order #1/2 & more ");
     expect([...url.searchParams.keys()]).toEqual(["clientRequestId"]);
   });
 
