@@ -367,7 +367,7 @@ export class RayoSmsClient {
    * ```
    *
    * The API refuses with a `422` once the schedule has sent an SMS, so that its messages keep their
-   * schedule: disable it instead. A refused or failed delete keeps the schedule.
+   * schedule: disable it instead. A refused delete (`422`) or a `5xx` keeps the schedule.
    *
    * The SDK never retries it by itself: see {@link RayoSmsClient.disableSchedule} for when to send
    * it again. A `404` for a delete sent again means the schedule is gone, perhaps because the first
@@ -708,6 +708,7 @@ function apiError(status: number, data: unknown): RayoSmsApiError {
   const details = [error, resultDescription].filter((part) => part !== undefined && part !== "");
   let reason = details.join(" - ");
   if (reason === "" && status === 401) reason = "the API key is missing, invalid or inactive";
+  if (reason === "" && status === 404) reason = "not found";
   const message = `The API answered HTTP ${String(status)}${reason === "" ? "." : `: ${reason}`}`;
   return new RayoSmsApiError(message, { status, error, resultCode, resultDescription, body: data });
 }

@@ -150,6 +150,16 @@ describe("RayoSmsClient", () => {
       expect(String(error)).toContain("the API key is missing, invalid or inactive");
     });
 
+    it("explains a 404 without a JSON body as not found", async () => {
+      const { fetch } = fakeFetch(() => new Response("<html>Not Found</html>", { status: 404 }));
+      const error = await clientWith(fetch)
+        .deleteSchedule("e0b107da-669a-40f5-b4d0-24fc70409307")
+        .catch((caught: unknown) => caught);
+
+      expect(error).toMatchObject({ status: 404, error: undefined });
+      expect(String(error)).toContain("The API answered HTTP 404: not found");
+    });
+
     it("reads the error and result of a 422", async () => {
       const body = {
         result: {
