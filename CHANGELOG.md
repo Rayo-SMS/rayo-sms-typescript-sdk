@@ -10,6 +10,13 @@ is tagged in git (e.g. `v1.0.0`).
 
 ### Added
 
+- Check the delivery status of a request's SMS with `checkStatus()` (`GET /v1/check_status`), by
+  `smsServerRequestId` or `clientRequestId`: one status per recipient. `DELIVERY_STATUSES`,
+  `FINAL_DELIVERY_STATUSES` and `isFinalDeliveryStatus()` tell which statuses will not change any more.
+- Check the account's balance with `getBalance()` (`GET /v1/balance_in_credits`).
+- Read requests are retried after a connection error, a timeout, `429` or a `5xx`: twice by default
+  (`maxRetries`, from 0 to 10), waiting longer each time or as long as `Retry-After` asks, up to a
+  minute. Sends are never retried.
 - `RayoSmsClient`, configured with your API key and the API base URL (`/v1` is added when missing), with an optional
   `timeoutMs` (10 seconds by default) and a custom `fetch`.
 - Send an SMS now or schedule it with `sendSms()` (`POST /v1/send_sms`): to mobile numbers and contact groups, given
