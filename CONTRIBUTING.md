@@ -54,11 +54,21 @@ npm ci
 ├── scripts/
 │   └── generate-types.ts        # Generates src/generated/openapi.ts from the OpenAPI spec
 ├── src/
+│   ├── client.ts                # RayoSmsClient: options, requests, error handling
+│   ├── errors.ts                # RayoSmsError and its subclasses
 │   ├── generated/
 │   │   └── openapi.ts           # Generated API types: never edit by hand
-│   └── index.ts                 # The package's public exports
+│   ├── index.ts                 # The package's public exports
+│   ├── is-record.ts             # Internal JSON object check
+│   ├── rfc3339.ts               # Internal RFC 3339 date-time check
+│   ├── send-sms.ts              # POST /v1/send_sms: request and result types, checks
+│   └── version.ts               # The SDK version, sent in the User-Agent header
 ├── tests/
-│   └── openapi-types.test-d.ts  # Type tests for the generated types
+│   ├── client.test.ts           # Client options, requests, errors, timeouts, cancelling
+│   ├── helpers.ts               # A fake fetch and test values
+│   ├── openapi-types.test-d.ts  # Type tests for the generated types
+│   ├── send-sms.test.ts         # sendSms() requests, schedules and checks
+│   └── version.test.ts          # VERSION matches package.json
 ├── tsdown.config.ts             # Builds dist/ as ESM and CommonJS, with type definitions
 └── vitest.config.ts             # Test runner configuration
 ```

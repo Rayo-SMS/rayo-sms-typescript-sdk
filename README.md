@@ -2,20 +2,16 @@
 
 Official TypeScript and JavaScript SDK for the Rayo SMS Gateway API.
 
-> **Status: in development, not yet on npm.** The repository holds the project setup and the API's
-> types, generated from its OpenAPI spec. The client comes next: sending SMS, scheduling one-off or
-> recurring deliveries, managing schedules, checking the balance and delivery status, listing sent
-> messages and credit orders, and verifying the signatures of delivery status callbacks. Until it
-> is released, use the [PHP SDK](https://github.com/Rayo-SMS/rayo-sms-php-sdk) or the HTTP API
-> directly.
-
-## What it will be
+> **Status: in development, not yet on npm.** You can send an SMS now or schedule it, once or
+> repeatedly. Checking the balance and delivery status, listing sent messages and credit orders,
+> managing schedules, and verifying delivery status callbacks come next. Until the first release,
+> use the [PHP SDK](https://github.com/Rayo-SMS/rayo-sms-php-sdk) or the HTTP API directly.
 
 - **One package for JavaScript and TypeScript.** Written in TypeScript and published as compiled
   JavaScript with its type definitions: no separate `@types` package.
 - **ESM and CommonJS.** Both `import` and `require` work.
-- **No runtime dependencies.** It uses the built-in `fetch` and Web Crypto, so it runs on Node.js 22
-  or later, Bun, Deno and serverless or edge runtimes.
+- **No runtime dependencies.** It uses the built-in `fetch`, so it runs on Node.js 22 or later, Bun,
+  Deno and serverless or edge runtimes.
 - **Types generated from the API's OpenAPI spec**, so the SDK cannot drift from the API.
 - **Every brand.** You give the client the API base URL (`https://<base-url>`) of the brand you
   have an account with.
@@ -31,6 +27,151 @@ Once released:
 
 ```bash
 npm install @rayo-sms/sdk
+```
+
+## Quick start
+
+Create a client with your API key (from **Actions → Settings** in the web application) and the API
+base URL. Create it once and reuse it.
+
+```ts
+import { RayoSmsClient } from "@rayo-sms/sdk";
+
+const client = new RayoSmsClient({
+  apiKey: process.env.SMS_API_KEY!,
+  baseUrl: "https://<base-url>",
+});
+
+const { smsServerRequestId } = await client.sendSms({
+  fromLabel: "MYBRAND",
+  toMobileNumber: "306900000001",
+  smsBody: "Your order has shipped.",
+  clientRequestId: "order-1001",
+  simulateSendFlag: true, // Remove to really send: simulated SMS use no credits.
+});
+```
+
+CommonJS works the same way: `const { RayoSmsClient } = require("@rayo-sms/sdk");`.
+
+| Option      | Description                                                                   |
+| ----------- | ----------------------------------------------------------------------------- |
+| `apiKey`    | Required. Your API key. A leading `Bearer ` is ignored.                       |
+| `baseUrl`   | Required. `https://<base-url>`, with or without the `/v1` path.               |
+| `timeoutMs` | How long to wait for each response, in milliseconds. Defaults to `10000`.     |
+| `fetch`     | A `fetch` to use instead of the runtime's, for example to go through a proxy. |
+
+## Sending an SMS (`POST /v1/send_sms`)
+
+```ts
+const result = await client.sendSms({
+  fromLabel: "MYBRAND",
+  toMobileNumber: ["306900000001", "306900000002"], // or "306900000001;306900000002"
+  toGroup: "VIP Customers", // a contact group of your account, instead of or as well as numbers
+  smsBody: "Our sale starts tomorrow.",
+  clientRequestId: "campaign-42",
+  callbackWhenProcessedFlag: true,
+});
+```
+
+| Field                       | Description                                                                                                     |
+| --------------------------- | --------------------------------------------------------------------------------------------------------------- |
+| `fromLabel`                 | Required. One of the sender ids registered in your account.                                                     |
+| `smsBody`                   | Required. The message text, sent exactly as given.                                                              |
+| `toMobileNumber`            | Mobile numbers in international format, without `+` or `00`: one, several separated by `;` or `,`, or an array. |
+| `toGroup`                   | Names of your contact groups: one, several separated by `;`, or an array. Give it, `toMobileNumber`, or both.   |
+| `clientRequestId`           | Your own reference, such as an order id. The API returns it in responses, callbacks and status checks.          |
+| `callbackWhenProcessedFlag` | `true` to receive delivery status callbacks at the callback URL set in your account.                            |
+| `simulateSendFlag`          | `true` to test: nothing is delivered and no credits are used.                                                   |
+| `schedule`                  | Send later, once or repeatedly: see below.                                                                      |
+
+`sendSms()` returns the API's result:
+
+```ts
+{
+  username: "user1",
+  resultCode: "1",
+  resultDescription: "SUCCESS",
+  clientRequestId: "campaign-42",
+  smsServerRequestId: "cc479845-0f15-4ae7-b645-6ef6489868c1", // null when scheduled
+  smsRequestScheduleId: null, // the schedule's id when scheduled
+}
+```
+
+## Scheduling an SMS
+
+Give a `schedule` to send later. Date-times are a `Date`, or an RFC 3339 string with an offset (`Z`
+or `+hh:mm`), such as `2026-12-31T09:30:00+02:00`. A string without an offset is rejected, because
+the API could not tell which time you mean.
+
+Once, at least five minutes from now:
+
+```ts
+const { smsRequestScheduleId } = await client.sendSms({
+  fromLabel: "MYBRAND",
+  toMobileNumber: "306900000001",
+  smsBody: "Reminder: your appointment is tomorrow at 10:00.",
+  schedule: { type: "one_off", startsAt: new Date(Date.now() + 2 * 60 * 60 * 1000) },
+});
+```
+
+Repeatedly, with a `cron(...)` or `rate(...)` expression read in an IANA time zone, optionally
+until `endsAt`:
+
+```ts
+await client.sendSms({
+  fromLabel: "MYBRAND",
+  toGroup: "Newsletter",
+  smsBody: "This week's offers are in the app.",
+  schedule: {
+    type: "recurring",
+    expression: "cron(0 9 ? * MON *)", // every Monday at 09:00
+    timezone: "Europe/Athens",
+    startsAt: "2026-12-07T09:00:00+02:00",
+    endsAt: "2027-03-01T00:00:00+02:00",
+  },
+});
+```
+
+## Errors
+
+Every error the SDK throws is a `RayoSmsError`. Check the subclass to tell them apart:
+
+| Error                         | When                                                                                                                   |
+| ----------------------------- | ---------------------------------------------------------------------------------------------------------------------- |
+| `RayoSmsInvalidArgumentError` | The SDK rejected the input before sending anything, e.g. a missing `fromLabel` or a date without offset.               |
+| `RayoSmsApiError`             | The API answered with an error: `status` (`401`, `422`, `5xx`), `error`, `resultCode`, `resultDescription` and `body`. |
+| `RayoSmsConnectionError`      | No response arrived. The original error is its `cause`.                                                                |
+| `RayoSmsTimeoutError`         | A `RayoSmsConnectionError`: no response within `timeoutMs`.                                                            |
+
+```ts
+import { RayoSmsApiError, RayoSmsConnectionError } from "@rayo-sms/sdk";
+
+try {
+  await client.sendSms(request);
+} catch (error) {
+  if (error instanceof RayoSmsApiError && error.status === 422) {
+    console.error("Rejected:", error.resultDescription);
+  } else if (error instanceof RayoSmsConnectionError) {
+    // The SMS may or may not have been accepted: see "Retries" below.
+  } else {
+    throw error;
+  }
+}
+```
+
+### Retries
+
+`sendSms()` never retries by itself. A request that timed out or failed with a `5xx` may still have
+been accepted, and sending it again could deliver the SMS twice. Give every SMS a `clientRequestId`,
+and before sending one again, check whether the API already has it.
+
+## Cancelling a call
+
+Every method takes an optional `AbortSignal`. When it aborts, the call rejects with the signal's
+reason:
+
+```ts
+await client.sendSms(request, { signal: AbortSignal.timeout(3_000) });
 ```
 
 ## Contributing
