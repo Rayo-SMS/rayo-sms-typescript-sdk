@@ -1,7 +1,10 @@
 import { describe, expectTypeOf, it } from "vitest";
 import type {
+  DeleteScheduleResult,
   Message,
   MessagesPage,
+  ScheduleState,
+  ScheduleStateChangeResult,
   SmsCreditSale,
   SmsDeliveryStatus,
   components,
@@ -26,6 +29,8 @@ describe("generated OpenAPI types", () => {
     expectTypeOf<paths>().toHaveProperty("/v1/messages");
     expectTypeOf<paths>().toHaveProperty("/v1/sms_credit_sales");
     expectTypeOf<paths>().toHaveProperty("/v1/sms_request_schedules/{id}");
+    expectTypeOf<paths>().toHaveProperty("/v1/sms_request_schedules/{id}/disable");
+    expectTypeOf<paths>().toHaveProperty("/v1/sms_request_schedules/{id}/enable");
   });
 
   it("let a status's clientRequestId be null", () => {
@@ -46,6 +51,16 @@ describe("generated OpenAPI types", () => {
     expectTypeOf<SmsCreditSale["sourceSmsCreditSaleId"]>().toEqualTypeOf<
       string | null | undefined
     >();
+  });
+
+  it("describe the answers to deleting, disabling and enabling a schedule", () => {
+    expectTypeOf<DeleteScheduleResult["smsRequestScheduleId"]>().toEqualTypeOf<string>();
+    expectTypeOf<DeleteScheduleResult["resultCode"]>().toEqualTypeOf<"1">();
+    expectTypeOf<DeleteScheduleResult>().not.toHaveProperty("smsRequestScheduleState");
+    expectTypeOf<
+      ScheduleStateChangeResult["smsRequestScheduleState"]
+    >().toEqualTypeOf<ScheduleState>();
+    expectTypeOf<ScheduleState>().toEqualTypeOf<"active" | "disabled" | "expired">();
   });
 
   it("describe the delivery status callback", () => {

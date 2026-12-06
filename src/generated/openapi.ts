@@ -546,9 +546,26 @@ export interface paths {
          * Delete or cancel a schedule
          * @description Deletes a schedule that has no delivery history. This also removes the underlying
          *     scheduled invocations. Deletion is rejected when SMS requests already exist so delivery history
-         *     remains attached to its retained schedule.
+         *     remains attached to its retained schedule. You can disable such a schedule instead.
+         *
+         *     A temporary failure, for example while removing the underlying scheduled invocations, is answered
+         *     with a `5XX` and the schedule is kept: send the request again.
          *
          *     You have to pass the correct authorization headers as described in the Authentication section.
+         *
+         *     ### HTTP Response
+         *
+         *     #### Success
+         *
+         *     On success, the HTTP Response Status code is `200` and the body is a JSON object with the following properties:
+         *
+         *     | Property | Type | Description |
+         *     |----------|------|-------------|
+         *     | `result` | object | JSON root level object. All the other properties, below, are properties of this object. |
+         *     | `result.username` | string | The username identified by the API key used in the request. |
+         *     | `result.resultCode` | string | It will have the value `"1"`. |
+         *     | `result.resultDescription` | string | It will have the value `"SUCCESS"`. |
+         *     | `result.smsRequestScheduleId` | string | The identifier of the deleted schedule. |
          */
         delete: operations["deleteSmsRequestSchedule"];
         options?: never;
@@ -570,6 +587,9 @@ export interface paths {
          *     The schedule keeps its delivery history and you can enable it again later.
          *
          *     Only a schedule in state `active` can be disabled.
+         *
+         *     A temporary failure, for example while updating the underlying scheduled invocations, is answered
+         *     with a `5XX`: send the request again.
          *
          *     You have to pass the correct authorization headers as described in the Authentication section.
          *
@@ -615,6 +635,9 @@ export interface paths {
          *
          *     If your account has to submit company details, they have to be confirmed before you can
          *     enable a schedule.
+         *
+         *     A temporary failure, for example while updating the underlying scheduled invocations, is answered
+         *     with a `5XX`: send the request again.
          *
          *     You have to pass the correct authorization headers as described in the Authentication section.
          *
@@ -763,6 +786,27 @@ export interface components {
                  */
                 smsRequestScheduleState: "active" | "disabled" | "expired";
             };
+        };
+        SmsRequestScheduleDeleteResponse: {
+            result: {
+                /** @description The username identified by the API key used in the request. */
+                username: string;
+                /** @constant */
+                resultCode: "1";
+                /** @constant */
+                resultDescription: "SUCCESS";
+                /** @description The identifier of the deleted schedule. */
+                smsRequestScheduleId: string;
+            };
+        };
+        SmsRequestScheduleNotFoundResponse: {
+            /**
+             * @description The HTTP Response Status code.
+             * @constant
+             */
+            status: 404;
+            /** @constant */
+            error: "Not Found";
         };
         BalanceResponse: {
             /** @description Unique identifier of your request. */
@@ -1003,19 +1047,52 @@ export interface components {
             };
             error?: string;
         };
+        BadRequestResponse: {
+            /**
+             * @description The HTTP Response Status code.
+             * @constant
+             */
+            status: 400;
+            /** @constant */
+            error: "Bad Request";
+        };
+        ServerErrorResponse: {
+            /** @description The HTTP Response Status code. */
+            status: number;
+            /** @description The standard reason phrase of the status code, for example `Internal Server Error`. */
+            error: string;
+        };
         NotFoundResponse: {
             error: string;
         };
     };
     responses: {
-        /** @description You have provided a non-existing or inactive API key */
-        Unauthorized: {
+        /**
+         * @description The request could not be parsed: the query string is not correctly percent-encoded (for example
+         *     `%zz`), or the body is not valid JSON although the `Content-Type` header says it is. Fix the request
+         *     before you send it again. The body is the JSON object below when you send the `Accept: application/json`
+         *     header, as the examples do; without it, the body is an HTML page.
+         */
+        BadRequest: {
             headers: {
                 [name: string]: unknown;
             };
             content: {
-                "application/json": components["schemas"]["ErrorResponse"];
+                /**
+                 * @example {
+                 *       "status": 400,
+                 *       "error": "Bad Request"
+                 *     }
+                 */
+                "application/json": components["schemas"]["BadRequestResponse"];
             };
+        };
+        /** @description You have provided a non-existing or inactive API key. The response has no body. */
+        Unauthorized: {
+            headers: {
+                [name: string]: unknown;
+            };
+            content?: never;
         };
         /** @description When the data in the request are invalid. For example, for an SMS request, the `fromLabel` does not belong to you. */
         UnprocessableEntity: {
@@ -1026,12 +1103,37 @@ export interface components {
                 "application/json": components["schemas"]["ErrorResponse"];
             };
         };
+        /**
+         * @description There is no schedule with the given identifier in your account. The body is the JSON object below
+         *     when you send the `Accept: application/json` header, as the examples do; without it, the body is
+         *     an HTML page.
+         */
+        SmsRequestScheduleNotFound: {
+            headers: {
+                [name: string]: unknown;
+            };
+            content: {
+                /**
+                 * @example {
+                 *       "status": 404,
+                 *       "error": "Not Found"
+                 *     }
+                 */
+                "application/json": components["schemas"]["SmsRequestScheduleNotFoundResponse"];
+            };
+        };
         ServerError: {
             headers: {
                 [name: string]: unknown;
             };
             content: {
-                "application/json": components["schemas"]["ErrorResponse"];
+                /**
+                 * @example {
+                 *       "status": 500,
+                 *       "error": "Internal Server Error"
+                 *     }
+                 */
+                "application/json": components["schemas"]["ServerErrorResponse"];
             };
         };
     };
@@ -1196,6 +1298,7 @@ export interface operations {
                     "application/json": components["schemas"]["SendSmsSuccessResponse"];
                 };
             };
+            400: components["responses"]["BadRequest"];
             401: components["responses"]["Unauthorized"];
             422: components["responses"]["UnprocessableEntity"];
             "5XX": components["responses"]["ServerError"];
@@ -1236,6 +1339,7 @@ export interface operations {
                     "application/json": components["schemas"]["BalanceResponse"];
                 };
             };
+            400: components["responses"]["BadRequest"];
             401: components["responses"]["Unauthorized"];
             "5XX": components["responses"]["ServerError"];
         };
@@ -1305,6 +1409,7 @@ export interface operations {
                     "application/json": components["schemas"]["SmsCreditSalesResponse"];
                 };
             };
+            400: components["responses"]["BadRequest"];
             401: components["responses"]["Unauthorized"];
             /**
              * @description One of the parameters is invalid: an unknown `sort`, a `dateFrom` or `dateTo` that is not a valid RFC 3339
@@ -1389,6 +1494,7 @@ export interface operations {
                     "application/json": components["schemas"]["SmsDeliveryStatus"][];
                 };
             };
+            400: components["responses"]["BadRequest"];
             401: components["responses"]["Unauthorized"];
             /**
              * @description If the identifier used to locate the SMS Request (`clientRequestId`, or `smsServerRequestId`
@@ -1503,6 +1609,7 @@ export interface operations {
                     "application/json": components["schemas"]["MessagesResponse"];
                 };
             };
+            400: components["responses"]["BadRequest"];
             401: components["responses"]["Unauthorized"];
             /**
              * @description One of the parameters is invalid: an unknown `sort`, a `limit` outside `1` to `100`, a `dateFrom` or
@@ -1542,19 +1649,53 @@ export interface operations {
                  * @description Identifier returned as `smsRequestScheduleId` when the SMS was scheduled.
                  * @example e0b107da-669a-40f5-b4d0-24fc70409307
                  */
-                id: string;
+                id: components["parameters"]["SmsRequestScheduleId"];
             };
             cookie?: never;
         };
         requestBody?: never;
         responses: {
-            /** @description The public API documentation does not define this response contract. */
-            default: {
+            /** @description The schedule was deleted. */
+            200: {
                 headers: {
                     [name: string]: unknown;
                 };
-                content?: never;
+                content: {
+                    /**
+                     * @example {
+                     *       "result": {
+                     *         "username": "my_username",
+                     *         "resultCode": "1",
+                     *         "resultDescription": "SUCCESS",
+                     *         "smsRequestScheduleId": "e0b107da-669a-40f5-b4d0-24fc70409307"
+                     *       }
+                     *     }
+                     */
+                    "application/json": components["schemas"]["SmsRequestScheduleDeleteResponse"];
+                };
             };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["SmsRequestScheduleNotFound"];
+            /**
+             * @description The schedule could not be deleted, for example, because it has delivery history (SMS requests
+             *     have already been created from it), and sending the request again will not change that. The
+             *     schedule is kept; you can disable it instead.
+             */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "error": "Problem destroying SMS Request Schedule: error cannot delete a schedule with delivery history"
+                     *     }
+                     */
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            "5XX": components["responses"]["ServerError"];
         };
     };
     disableSmsRequestSchedule: {
@@ -1592,15 +1733,13 @@ export interface operations {
                     "application/json": components["schemas"]["SmsRequestScheduleStateChangeResponse"];
                 };
             };
+            400: components["responses"]["BadRequest"];
             401: components["responses"]["Unauthorized"];
-            /** @description There is no schedule with the given identifier in your account. */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            /** @description The schedule could not be disabled, for example, because it is not `active`. */
+            404: components["responses"]["SmsRequestScheduleNotFound"];
+            /**
+             * @description The schedule could not be disabled, for example, because it is not `active`, and sending the
+             *     request again will not change that.
+             */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -1652,17 +1791,13 @@ export interface operations {
                     "application/json": components["schemas"]["SmsRequestScheduleStateChangeResponse"];
                 };
             };
+            400: components["responses"]["BadRequest"];
             401: components["responses"]["Unauthorized"];
-            /** @description There is no schedule with the given identifier in your account. */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
+            404: components["responses"]["SmsRequestScheduleNotFound"];
             /**
              * @description The schedule could not be enabled, for example, because it is not `disabled`, it is a
-             *     one-off schedule past its start time, or your company details are not confirmed.
+             *     one-off schedule past its start time, or your company details are not confirmed. Sending the
+             *     request again will not change that.
              */
             422: {
                 headers: {

@@ -66,6 +66,7 @@ npm ci
 │   ├── list-sms-credit-sales.ts # GET /v1/sms_credit_sales: query, order and page types, checks
 │   ├── pagination.ts            # Shared list query checks and the page-by-page iterator
 │   ├── rfc3339.ts               # Internal RFC 3339 date-time check
+│   ├── schedules.ts             # Delete, disable and enable a schedule: result types, checks
 │   ├── send-sms.ts              # POST /v1/send_sms: request and result types, checks
 │   └── version.ts               # The SDK version, sent in the User-Agent header
 ├── tests/
@@ -77,6 +78,7 @@ npm ci
 │   ├── list-sms-credit-sales.test.ts # listSmsCreditSales() and smsCreditSales()
 │   ├── openapi-types.test-d.ts  # Type tests for the generated types
 │   ├── retries.test.ts          # Retries of read requests, and none for sends
+│   ├── schedules.test.ts        # deleteSchedule(), disableSchedule() and enableSchedule()
 │   ├── send-sms.test.ts         # sendSms() requests, schedules and checks
 │   └── version.test.ts          # VERSION matches package.json
 ├── tsdown.config.ts             # Builds dist/ as ESM and CommonJS, with type definitions

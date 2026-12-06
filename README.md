@@ -133,6 +133,28 @@ await client.sendSms({
 });
 ```
 
+## Deleting, disabling and enabling a schedule
+
+A schedule is found by the `smsRequestScheduleId` that `sendSms()` returned, or that a listed
+message has. The API cannot list or show schedules.
+
+```ts
+await client.disableSchedule(smsRequestScheduleId); // sends nothing until enabled again
+const { smsRequestScheduleState } = await client.enableSchedule(smsRequestScheduleId);
+await client.deleteSchedule(smsRequestScheduleId);
+```
+
+| Method              | Endpoint                                     | Accepted when                                                                                                                            |
+| ------------------- | -------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------- |
+| `deleteSchedule()`  | `DELETE /v1/sms_request_schedules/{id}`      | The schedule has not sent any SMS yet. Once it has, disable it instead, so that its messages keep their schedule.                        |
+| `disableSchedule()` | `PUT /v1/sms_request_schedules/{id}/disable` | The schedule is `active`.                                                                                                                |
+| `enableSchedule()`  | `PUT /v1/sms_request_schedules/{id}/enable`  | The schedule is `disabled`, is not a one-off past its time, and your company details (if your account has to submit them) are confirmed. |
+
+`disableSchedule()` and `enableSchedule()` return the state of the schedule afterwards: `disabled`,
+or `active`, or `expired` for a schedule whose end has passed meanwhile. A schedule your account does
+not have is a `404`, and a refusal is a `422` whose `error` says why. See [Retries](#retries) for
+what to do when a call fails.
+
 ## Checking delivery status (`GET /v1/check_status`)
 
 Look a request up by the `smsServerRequestId` that `sendSms()` returned, or by the `clientRequestId`
@@ -246,12 +268,12 @@ for await (const sale of client.smsCreditSales({ dateFrom: new Date("2026-01-01T
 
 Every error the SDK throws is a `RayoSmsError`. Check the subclass to tell them apart:
 
-| Error                         | When                                                                                                                                                      |
-| ----------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `RayoSmsInvalidArgumentError` | The SDK rejected the input before sending anything, e.g. a missing `fromLabel` or a date without offset.                                                  |
-| `RayoSmsApiError`             | The API answered with an error: `status` (`401`, `422`, `5xx`, or `3xx` when `baseUrl` redirects), `error`, `resultCode`, `resultDescription` and `body`. |
-| `RayoSmsConnectionError`      | No response arrived. The original error is its `cause`.                                                                                                   |
-| `RayoSmsTimeoutError`         | A `RayoSmsConnectionError`: no response within `timeoutMs`.                                                                                               |
+| Error                         | When                                                                                                                                                             |
+| ----------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `RayoSmsInvalidArgumentError` | The SDK rejected the input before sending anything, e.g. a missing `fromLabel` or a date without offset.                                                         |
+| `RayoSmsApiError`             | The API answered with an error: `status` (`401`, `404`, `422`, `5xx`, or `3xx` when `baseUrl` redirects), `error`, `resultCode`, `resultDescription` and `body`. |
+| `RayoSmsConnectionError`      | No response arrived. The original error is its `cause`.                                                                                                          |
+| `RayoSmsTimeoutError`         | A `RayoSmsConnectionError`: no response within `timeoutMs`.                                                                                                      |
 
 ```ts
 import { RayoSmsApiError, RayoSmsConnectionError } from "@rayo-sms/sdk";
@@ -281,6 +303,13 @@ accepted, and sending it again could deliver the SMS twice. Give every SMS a `cl
 before sending one again, look it up with `checkStatus({ clientRequestId })`. The API creates a
 request's outgoing SMS moments after accepting it, so wait a little (a minute is plenty) before you
 take a `404` to mean it was not accepted. A scheduled SMS stays `404` until the schedule sends it.
+
+`deleteSchedule()`, `disableSchedule()` and `enableSchedule()` are never retried either. When a
+response is lost after the API made the change, a second request is refused, and its error would hide
+that the first one worked. A `5xx` and a `429` are temporary, and the change can be sent again; so can
+one that failed with a `RayoSmsConnectionError`, which may or may not have made the change. When you
+send it again, a `404` for a delete means the schedule is gone, and a `422` for a disable or enable
+means the schedule is no longer in the state it needs, perhaps because the first request worked.
 
 ## Cancelling a call
 
