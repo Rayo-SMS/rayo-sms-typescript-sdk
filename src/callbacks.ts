@@ -8,6 +8,11 @@ import { isRecord } from "./is-record.ts";
  * (`internalSmsOutDeliveryId`, the `id` of a listed message), the request that sent it
  * (`smsServerRequestId`, and `clientRequestId` when you gave one), and its new `status`.
  * `errorDescription` is there only when the API recorded one.
+ *
+ * The API leaves out every blank value. `smsServerRequestId` is typed as always there, but it is
+ * missing for an SMS sent before June 2016 (whose listed message has `smsServerRequestId: null`):
+ * check it before you use it, if your account is that old. `parseDeliveryStatusCallback()` checks
+ * only `internalSmsOutDeliveryId` and `status`.
  */
 export type DeliveryStatusCallback = components["schemas"]["DeliveryStatusCallback"];
 
@@ -93,6 +98,15 @@ export async function verifyDeliveryStatusCallback(
   if (typeof signatureHeader !== "string" || signatureHeader.trim() === "") {
     throw new RayoSmsInvalidArgumentError("The 'signatureHeader' option is required.");
   }
+  // Headers.get() throws a plain TypeError for a name that is not an HTTP token.
+  if (!/^[!#$%&'*+.^_`|~0-9A-Za-z-]+$/.test(signatureHeader.trim())) {
+    throw new RayoSmsInvalidArgumentError(
+      "The 'signatureHeader' option must be a header name only, such as X-...-Signature.",
+    );
+  }
+  // Checked before the body is read, so that a configuration error leaves the request readable.
+  toSigningSecrets(options.signingSecret);
+  toMaxAgeMs(options.maxAgeSeconds);
   const url = new URL(request.url);
   const isPost = request.method.toUpperCase() === "POST";
   const payload = isPost ? await request.text() : url.search.slice(1);
@@ -210,16 +224,20 @@ async function signatureFailure(parts: CallbackSignatureParts): Promise<string |
   if (signatureBytes === undefined) return "The callback's signature is not a SHA-256 hex digest.";
 
   const isPost = method.toUpperCase() === "POST";
-  const signed = [
-    method.toLowerCase(),
-    isPost ? (contentType ?? "") : "",
-    path,
-    payload,
-    date,
-  ].join(",");
-  const data = new TextEncoder().encode(signed);
-  for (const secret of secrets) {
-    if (await verifyHmac(secret, signatureBytes, data)) return undefined;
+  // For a callback URL without a path (https://host), the API signs the path "", while the request
+  // arrives at "/".
+  for (const signedPath of path === "/" ? ["/", ""] : [path]) {
+    const signed = [
+      method.toLowerCase(),
+      isPost ? (contentType ?? "") : "",
+      signedPath,
+      payload,
+      date,
+    ].join(",");
+    const data = new TextEncoder().encode(signed);
+    for (const secret of secrets) {
+      if (await verifyHmac(secret, signatureBytes, data)) return undefined;
+    }
   }
   return "The callback's signature does not match the signing secret.";
 }
