@@ -21,6 +21,11 @@ export type {
   SmsCreditSalesPage,
 } from "./list-sms-credit-sales.ts";
 export type { ListQuery, SortOrder } from "./pagination.ts";
+export type {
+  DeleteScheduleResult,
+  ScheduleState,
+  ScheduleStateChangeResult,
+} from "./schedules.ts";
 export {
   RayoSmsApiError,
   RayoSmsConnectionError,

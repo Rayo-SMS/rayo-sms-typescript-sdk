@@ -28,6 +28,13 @@ import {
 } from "./list-sms-credit-sales.ts";
 import { paginate, toQueryRecord } from "./pagination.ts";
 import {
+  type DeleteScheduleResult,
+  type ScheduleStateChangeResult,
+  toDeleteScheduleResult,
+  toSchedulePath,
+  toScheduleStateChangeResult,
+} from "./schedules.ts";
+import {
   type SendSmsRequest,
   type SendSmsResult,
   toSendSmsBody,
@@ -82,7 +89,7 @@ export interface RayoSmsClientOptions {
    * How many times to retry a read request (such as `checkStatus()` or `getBalance()`) that failed
    * with a connection error, a timeout, `429` or a `5xx`, from 0 to {@link MAX_RETRIES}. Defaults
    * to 2. The client waits longer before each retry, or as long as the API's `Retry-After` header
-   * says. Sends are never retried.
+   * says. Sends and changes to schedules are never retried.
    */
   maxRetries?: number | undefined;
 }
@@ -349,6 +356,93 @@ export class RayoSmsClient {
       cursor,
       signal,
     );
+  }
+
+  /**
+   * Deletes a schedule that has not sent any SMS yet (`DELETE /v1/sms_request_schedules/{id}`). The
+   * id is the `smsRequestScheduleId` that `sendSms()` returned, or that a listed message has.
+   *
+   * ```ts
+   * await client.deleteSchedule("e0b107da-669a-40f5-b4d0-24fc70409307");
+   * ```
+   *
+   * The API refuses with a `422` once the schedule has sent an SMS, so that its messages keep their
+   * schedule: disable it instead. A refused or failed delete keeps the schedule.
+   *
+   * The SDK never retries it by itself: see {@link RayoSmsClient.disableSchedule} for when to send
+   * it again. A `404` for a delete sent again means the schedule is gone, perhaps because the first
+   * one worked.
+   *
+   * @throws {RayoSmsInvalidArgumentError} The id is empty; nothing was sent.
+   * @throws {RayoSmsApiError} `404` when your account has no such schedule, `422` when it cannot be
+   *   deleted (its `error` says why), `5xx` for a temporary failure.
+   * @throws {RayoSmsConnectionError} No response arrived, so the schedule may or may not be deleted.
+   */
+  async deleteSchedule(id: string, options?: RequestOptions): Promise<DeleteScheduleResult> {
+    const { status, data } = await this.#request({
+      method: "DELETE",
+      path: toSchedulePath(id),
+      signal: options?.signal,
+      retry: false,
+    });
+    return toDeleteScheduleResult(status, data);
+  }
+
+  /**
+   * Disables an `active` schedule, so that it sends nothing until it is enabled again
+   * (`PUT /v1/sms_request_schedules/{id}/disable`).
+   *
+   * ```ts
+   * const { smsRequestScheduleState } = await client.disableSchedule(scheduleId); // "disabled"
+   * ```
+   *
+   * The SDK never retries a change to a schedule by itself. When a response is lost after the API
+   * made the change, a second request is refused, and its error would hide that the first one
+   * worked. A `5xx`, a `429` or a {@link RayoSmsConnectionError} can be sent again by you; then a
+   * `422` for a disable means the schedule is no longer `active`, perhaps because the first request
+   * worked.
+   *
+   * @throws {RayoSmsInvalidArgumentError} The id is empty; nothing was sent.
+   * @throws {RayoSmsApiError} `404` when your account has no such schedule, `422` when it is not
+   *   `active`, `5xx` for a temporary failure.
+   * @throws {RayoSmsConnectionError} No response arrived, so the schedule may or may not be disabled.
+   */
+  async disableSchedule(id: string, options?: RequestOptions): Promise<ScheduleStateChangeResult> {
+    return this.#changeSchedule(id, "disable", options);
+  }
+
+  /**
+   * Enables a `disabled` schedule again (`PUT /v1/sms_request_schedules/{id}/enable`). It is
+   * `active` afterwards, or `expired` when its end has passed meanwhile.
+   *
+   * ```ts
+   * const { smsRequestScheduleState } = await client.enableSchedule(scheduleId); // "active"
+   * ```
+   *
+   * The SDK never retries it by itself: see {@link RayoSmsClient.disableSchedule}.
+   *
+   * @throws {RayoSmsInvalidArgumentError} The id is empty; nothing was sent.
+   * @throws {RayoSmsApiError} `404` when your account has no such schedule, `422` when it is not
+   *   `disabled`, is a one-off schedule past its time, or your company details are not confirmed,
+   *   `5xx` for a temporary failure.
+   * @throws {RayoSmsConnectionError} No response arrived, so the schedule may or may not be enabled.
+   */
+  async enableSchedule(id: string, options?: RequestOptions): Promise<ScheduleStateChangeResult> {
+    return this.#changeSchedule(id, "enable", options);
+  }
+
+  async #changeSchedule(
+    id: string,
+    action: "disable" | "enable",
+    options: RequestOptions | undefined,
+  ): Promise<ScheduleStateChangeResult> {
+    const { status, data } = await this.#request({
+      method: "PUT",
+      path: `${toSchedulePath(id)}/${action}`,
+      signal: options?.signal,
+      retry: false,
+    });
+    return toScheduleStateChangeResult(status, data, action);
   }
 
   async #listMessages(
