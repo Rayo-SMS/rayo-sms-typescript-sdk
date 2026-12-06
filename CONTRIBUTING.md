@@ -55,6 +55,7 @@ npm ci
 │   └── generate-types.ts        # Generates src/generated/openapi.ts from the OpenAPI spec
 ├── src/
 │   ├── balance.ts               # GET /v1/balance_in_credits: result type and check
+│   ├── callbacks.ts             # Delivery status callbacks: signature checks and payload type
 │   ├── check-status.ts          # GET /v1/check_status: query, statuses, final-status helpers
 │   ├── client.ts                # RayoSmsClient: options, requests, retries, error handling
 │   ├── errors.ts                # RayoSmsError and its subclasses
@@ -71,6 +72,7 @@ npm ci
 │   └── version.ts               # The SDK version, sent in the User-Agent header
 ├── tests/
 │   ├── balance.test.ts          # getBalance()
+│   ├── callbacks.test.ts        # Callback signatures, against vectors signed as the API signs
 │   ├── check-status.test.ts     # checkStatus() and the delivery status helpers
 │   ├── client.test.ts           # Client options, requests, errors, timeouts, cancelling
 │   ├── helpers.ts               # A fake fetch and test values
