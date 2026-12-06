@@ -103,7 +103,9 @@ When contributing code, please follow these rules:
    - The API key acts as the whole account. Never add code or documentation that suggests using the SDK in a
      browser.
 
-Prettier formats the code and ESLint (with `typescript-eslint`'s strict, type-checked rules) lints it.
+Prettier formats the code and ESLint (with `typescript-eslint`'s strict, type-checked rules) lints it. In `src/`,
+ESLint also rejects Node.js built-in modules and globals such as `Buffer` and `process`, and exported functions
+without an explicit return type.
 
 ---
 
