@@ -4,6 +4,13 @@ import {
   RayoSmsInvalidArgumentError,
   RayoSmsTimeoutError,
 } from "./errors.ts";
+import { type BalanceResult, toBalanceResult } from "./balance.ts";
+import {
+  type CheckStatusQuery,
+  type SmsDeliveryStatus,
+  toCheckStatusParameters,
+  toDeliveryStatuses,
+} from "./check-status.ts";
 import { isRecord } from "./is-record.ts";
 import {
   type SendSmsRequest,
@@ -18,6 +25,19 @@ export const DEFAULT_TIMEOUT_MS = 10_000;
 
 /** The longest `timeoutMs`: JavaScript timers treat anything longer (about 24.8 days) as 1 ms. */
 export const MAX_TIMEOUT_MS = 2_147_483_647;
+
+/** How many times a read request is retried, unless the client's `maxRetries` says otherwise. */
+export const DEFAULT_MAX_RETRIES = 2;
+
+/** The most retries `maxRetries` allows. */
+export const MAX_RETRIES = 10;
+
+/** The first wait before a retry, doubled for each further retry, in milliseconds. */
+const RETRY_BASE_DELAY_MS = 500;
+/** The longest wait between retries the client chooses itself, in milliseconds. */
+const RETRY_MAX_DELAY_MS = 8_000;
+/** The longest `Retry-After` the client waits for; a longer one ends the retries. */
+const RETRY_AFTER_LIMIT_MS = 60_000;
 
 /** The settings of a {@link RayoSmsClient}. */
 export interface RayoSmsClientOptions {
@@ -43,6 +63,13 @@ export interface RayoSmsClientOptions {
    * to record requests in tests.
    */
   fetch?: typeof fetch | undefined;
+  /**
+   * How many times to retry a read request (such as `checkStatus()` or `getBalance()`) that failed
+   * with a connection error, a timeout, `429` or a `5xx`, from 0 to {@link MAX_RETRIES}. Defaults
+   * to 2. The client waits longer before each retry, or as long as the API's `Retry-After` header
+   * says. Sends are never retried.
+   */
+  maxRetries?: number | undefined;
 }
 
 /** Settings for a single call. */
@@ -54,13 +81,21 @@ export interface RequestOptions {
 interface ApiRequest {
   method: "GET" | "POST" | "PUT" | "DELETE";
   path: string;
+  query?: Record<string, string>;
   body?: unknown;
   signal?: AbortSignal | undefined;
+  /** Whether the request may be retried: only when sending it twice cannot do harm. */
+  retry: boolean;
 }
 
 interface ApiResponse {
   status: number;
   data: unknown;
+}
+
+interface Attempt extends ApiResponse {
+  location: string | null;
+  retryAfter: string | null;
 }
 
 /**
@@ -80,6 +115,7 @@ export class RayoSmsClient {
   readonly #apiKey: string;
   readonly #timeoutMs: number;
   readonly #fetch: typeof fetch;
+  readonly #maxRetries: number;
 
   constructor(options: RayoSmsClientOptions) {
     const settings: unknown = options;
@@ -89,6 +125,7 @@ export class RayoSmsClient {
     this.#apiKey = normalizeApiKey(options.apiKey);
     this.baseUrl = normalizeBaseUrl(options.baseUrl);
     this.#timeoutMs = normalizeTimeout(options.timeoutMs);
+    this.#maxRetries = normalizeMaxRetries(options.maxRetries);
     const fetchImplementation: unknown = options.fetch ?? globalThis.fetch;
     if (typeof fetchImplementation !== "function") {
       throw new RayoSmsInvalidArgumentError(
@@ -129,12 +166,95 @@ export class RayoSmsClient {
       path: "send_sms",
       body,
       signal: options?.signal,
+      retry: false,
     });
     return toSendSmsResult(status, data);
   }
 
-  /** Sends one request and returns its status and parsed body, or throws for an error status. */
+  /**
+   * Returns the delivery status of every SMS a request sent, one per recipient
+   * (`GET /v1/check_status`). Look the request up by the `smsServerRequestId` that `sendSms()`
+   * returned, or by the `clientRequestId` you sent it with.
+   *
+   * ```ts
+   * const statuses = await client.checkStatus({ clientRequestId: "order-1001" });
+   * for (const { mobileNumber, status } of statuses) {
+   *   console.log(mobileNumber, status, isFinalDeliveryStatus(status));
+   * }
+   * ```
+   *
+   * The API creates a request's outgoing SMS moments after it accepts the request, so a request
+   * checked right after sending may not be found yet.
+   *
+   * @throws {RayoSmsInvalidArgumentError} Not exactly one id was given; nothing was sent.
+   * @throws {RayoSmsApiError} `404` when no SMS of the request is found, `401` for the API key.
+   * @throws {RayoSmsConnectionError} No response arrived, even after the retries.
+   */
+  async checkStatus(
+    query: CheckStatusQuery,
+    options?: RequestOptions,
+  ): Promise<SmsDeliveryStatus[]> {
+    const { status, data } = await this.#request({
+      method: "GET",
+      path: "check_status",
+      query: toCheckStatusParameters(query),
+      signal: options?.signal,
+      retry: true,
+    });
+    return toDeliveryStatuses(status, data);
+  }
+
+  /**
+   * Returns your account's balance in credits (`GET /v1/balance_in_credits`).
+   *
+   * ```ts
+   * const { balance } = await client.getBalance();
+   * if (balance.credits < 100) console.warn("Fewer than 100 credits left");
+   * ```
+   *
+   * @throws {RayoSmsApiError} `401` for the API key, or a `5xx` that lasted through the retries.
+   * @throws {RayoSmsConnectionError} No response arrived, even after the retries.
+   */
+  async getBalance(options?: RequestOptions): Promise<BalanceResult> {
+    const { status, data } = await this.#request({
+      method: "GET",
+      path: "balance_in_credits",
+      signal: options?.signal,
+      retry: true,
+    });
+    return toBalanceResult(status, data);
+  }
+
+  /**
+   * Sends the request, retrying a read request that failed in a way that may pass, and returns the
+   * status and parsed body of the successful response.
+   */
   async #request(request: ApiRequest): Promise<ApiResponse> {
+    const retries = request.retry ? this.#maxRetries : 0;
+    for (let attempt = 0; ; attempt++) {
+      let response: Attempt;
+      try {
+        response = await this.#attempt(request);
+      } catch (error) {
+        // A user's abort is rethrown as it is; connection errors and timeouts may pass.
+        if (!(error instanceof RayoSmsConnectionError) || attempt >= retries) throw error;
+        await sleep(backoff(attempt), request.signal);
+        continue;
+      }
+
+      const { status, data, location } = response;
+      if (status >= 200 && status <= 299) return { status, data };
+      if (status === 0 || (status >= 300 && status <= 399)) {
+        throw redirectError(status, location, data);
+      }
+      const delay = status === 429 || status >= 500 ? retryDelay(response, attempt) : undefined;
+      if (delay === undefined || attempt >= retries) throw apiError(status, data);
+      await sleep(delay, request.signal);
+    }
+  }
+
+  /** Sends the request once and returns the response, or throws when no response arrived. */
+  async #attempt(request: ApiRequest): Promise<Attempt> {
     const { signal } = request;
     signal?.throwIfAborted();
 
@@ -161,13 +281,20 @@ export class RayoSmsClient {
     };
     signal?.addEventListener("abort", forwardAbort, { once: true });
 
+    const url = new URL(request.path, this.baseUrl);
+    for (const [name, value] of Object.entries(request.query ?? {})) {
+      url.searchParams.set(name, value);
+    }
+
     let status: number;
     let location: string | null;
+    let retryAfter: string | null;
     let text: string;
     try {
-      const response = await this.#fetch(new URL(request.path, this.baseUrl), init);
+      const response = await this.#fetch(url, init);
       status = response.status;
       location = response.headers.get("Location");
+      retryAfter = response.headers.get("Retry-After");
       text = await response.text();
     } catch (error) {
       if (signal?.aborted) throw signal.reason;
@@ -185,12 +312,47 @@ export class RayoSmsClient {
       signal?.removeEventListener("abort", forwardAbort);
     }
 
-    const data = parseBody(text);
-    if (status === 0 || (status >= 300 && status <= 399))
-      throw redirectError(status, location, data);
-    if (status < 200 || status > 299) throw apiError(status, data);
-    return { status, data };
+    return { status, data: parseBody(text), location, retryAfter };
   }
+}
+
+/** The wait before retry number `attempt + 1`: doubling from 500 ms up to 8 s, with jitter. */
+function backoff(attempt: number): number {
+  const delay = Math.min(RETRY_BASE_DELAY_MS * 2 ** attempt, RETRY_MAX_DELAY_MS);
+  return delay / 2 + Math.random() * (delay / 2);
+}
+
+/**
+ * The wait before retrying a `429` or `5xx`: what `Retry-After` asks for (in seconds or as a
+ * date), or the usual backoff. Undefined when `Retry-After` asks for more than a minute, because
+ * a caller should not hang that long.
+ */
+function retryDelay(response: Attempt, attempt: number): number | undefined {
+  const header = response.retryAfter?.trim();
+  if (header === undefined || header === "") return backoff(attempt);
+  const delay = /^\d+$/.test(header) ? Number(header) * 1000 : Date.parse(header) - Date.now();
+  if (Number.isNaN(delay)) return backoff(attempt);
+  if (delay > RETRY_AFTER_LIMIT_MS) return undefined;
+  return Math.max(delay, 0);
+}
+
+/** Waits `ms` milliseconds, or rejects with the signal's reason when it aborts first. */
+function sleep(ms: number, signal: AbortSignal | undefined): Promise<void> {
+  return new Promise((resolve, reject) => {
+    if (signal?.aborted) {
+      reject(signal.reason as Error);
+      return;
+    }
+    const onAbort = (): void => {
+      clearTimeout(timer);
+      reject(signal?.reason as Error);
+    };
+    const timer = setTimeout(() => {
+      signal?.removeEventListener("abort", onAbort);
+      resolve();
+    }, ms);
+    signal?.addEventListener("abort", onAbort, { once: true });
+  });
 }
 
 function normalizeApiKey(value: unknown): string {
@@ -239,6 +401,16 @@ function isLocalHost(hostname: string): boolean {
     /^127(\.\d{1,3}){3}$/.test(host) ||
     host === "[::1]"
   );
+}
+
+function normalizeMaxRetries(value: unknown): number {
+  if (value === undefined) return DEFAULT_MAX_RETRIES;
+  if (typeof value !== "number" || !Number.isInteger(value) || value < 0 || value > MAX_RETRIES) {
+    throw new RayoSmsInvalidArgumentError(
+      `The 'maxRetries' option must be a whole number from 0 to ${String(MAX_RETRIES)}.`,
+    );
+  }
+  return value;
 }
 
 function normalizeTimeout(value: unknown): number {

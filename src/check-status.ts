@@ -1,0 +1,98 @@
+import { RayoSmsApiError, RayoSmsInvalidArgumentError } from "./errors.ts";
+import type { components } from "./generated/openapi.ts";
+import { isRecord } from "./is-record.ts";
+
+/**
+ * Where an outgoing SMS stands:
+ *
+ * - `new`, `temp_locked`: accepted, not yet sent.
+ * - `error`: a temporary error; the SMS will be tried again.
+ * - `sent`: sent out, waiting for the delivery report.
+ * - `delivered`: delivered to the handset.
+ * - `not_delivered`: sent out, but not delivered.
+ * - `unknown_delivery`: sent out, but whether it was delivered is unknown.
+ * - `failure`: every attempt to send it failed.
+ * - `processing_error`: it could not be processed and was not sent.
+ */
+export type DeliveryStatus = components["schemas"]["DeliveryStatus"];
+
+/** Whether each status is final, i.e. will not change any more. */
+const FINAL = {
+  new: false,
+  temp_locked: false,
+  error: false,
+  sent: false,
+  delivered: true,
+  not_delivered: true,
+  unknown_delivery: true,
+  failure: true,
+  processing_error: true,
+} as const satisfies Record<DeliveryStatus, boolean>;
+
+/** Every delivery status the API reports. */
+export const DELIVERY_STATUSES: readonly DeliveryStatus[] = Object.freeze(
+  Object.keys(FINAL) as DeliveryStatus[],
+);
+
+/** The delivery statuses that will not change any more. */
+export const FINAL_DELIVERY_STATUSES: readonly DeliveryStatus[] = Object.freeze(
+  DELIVERY_STATUSES.filter((status) => FINAL[status]),
+);
+
+/** Whether a delivery status is final, i.e. the SMS's status will not change any more. */
+export function isFinalDeliveryStatus(status: string): boolean {
+  return (FINAL_DELIVERY_STATUSES as readonly string[]).includes(status);
+}
+
+type ApiSmsDeliveryStatus = components["schemas"]["SmsDeliveryStatus"];
+
+/** The status of one outgoing SMS of a request: one per recipient. */
+export interface SmsDeliveryStatus extends Omit<ApiSmsDeliveryStatus, "clientRequestId"> {
+  /** The `clientRequestId` the SMS was sent with, or `null` when it was sent without one. */
+  clientRequestId: string | null;
+}
+
+/** Which request {@link RayoSmsClient.checkStatus} looks up: give exactly one of the two ids. */
+export type CheckStatusQuery =
+  | {
+      /** The `smsServerRequestId` that `sendSms()` returned. */
+      smsServerRequestId: string;
+      clientRequestId?: undefined;
+    }
+  | {
+      /** The `clientRequestId` you sent the SMS with. */
+      clientRequestId: string;
+      smsServerRequestId?: undefined;
+    };
+
+/** Checks the query and returns its query string parameters. */
+export function toCheckStatusParameters(query: CheckStatusQuery): Record<string, string> {
+  const input: unknown = query;
+  if (typeof input !== "object" || input === null) {
+    throw new RayoSmsInvalidArgumentError("checkStatus() needs a query object.");
+  }
+  const { smsServerRequestId, clientRequestId } = input as Record<string, unknown>;
+  const given = [
+    ["smsServerRequestId", smsServerRequestId],
+    ["clientRequestId", clientRequestId],
+  ].filter(([, value]) => value !== undefined && value !== null);
+  if (given.length !== 1) {
+    throw new RayoSmsInvalidArgumentError(
+      "Give exactly one of 'smsServerRequestId' and 'clientRequestId'.",
+    );
+  }
+  const [name, value] = given[0] as [string, unknown];
+  if (typeof value !== "string" || value.trim() === "") {
+    throw new RayoSmsInvalidArgumentError(`The '${name}' field must be a non-empty string.`);
+  }
+  return { [name]: value.trim() };
+}
+
+/** Returns the statuses in a check_status response, or throws if the body is not a list. */
+export function toDeliveryStatuses(status: number, data: unknown): SmsDeliveryStatus[] {
+  if (Array.isArray(data) && data.every(isRecord)) return data as unknown as SmsDeliveryStatus[];
+  throw new RayoSmsApiError(
+    `The API answered HTTP ${String(status)} with a body that is not a list of statuses.`,
+    { status, body: data },
+  );
+}

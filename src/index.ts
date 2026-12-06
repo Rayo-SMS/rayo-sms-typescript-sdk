@@ -1,5 +1,18 @@
-export { DEFAULT_TIMEOUT_MS, MAX_TIMEOUT_MS, RayoSmsClient } from "./client.ts";
+export {
+  DEFAULT_MAX_RETRIES,
+  DEFAULT_TIMEOUT_MS,
+  MAX_RETRIES,
+  MAX_TIMEOUT_MS,
+  RayoSmsClient,
+} from "./client.ts";
 export type { RayoSmsClientOptions, RequestOptions } from "./client.ts";
+export type { BalanceResult } from "./balance.ts";
+export {
+  DELIVERY_STATUSES,
+  FINAL_DELIVERY_STATUSES,
+  isFinalDeliveryStatus,
+} from "./check-status.ts";
+export type { CheckStatusQuery, DeliveryStatus, SmsDeliveryStatus } from "./check-status.ts";
 export {
   RayoSmsApiError,
   RayoSmsConnectionError,
