@@ -136,7 +136,8 @@ await client.sendSms({
 ## Checking delivery status (`GET /v1/check_status`)
 
 Look a request up by the `smsServerRequestId` that `sendSms()` returned, or by the `clientRequestId`
-you sent it with. You get one status per recipient:
+you sent it with. Give one of the two: the SDK rejects both, so it is clear which one is used. You get
+one status per recipient:
 
 ```ts
 import { isFinalDeliveryStatus } from "@rayo-sms/sdk";
@@ -160,8 +161,17 @@ for (const { mobileNumber, status } of statuses) {
 | `failure`            | Every attempt to send it failed.                   | Yes   |
 | `processing_error`   | It could not be processed and was not sent.        | Yes   |
 
-`DELIVERY_STATUSES` and `FINAL_DELIVERY_STATUSES` list them. When no SMS of the request is found,
-`checkStatus()` rejects with a `RayoSmsApiError` whose `status` is `404`.
+`DELIVERY_STATUSES` and `FINAL_DELIVERY_STATUSES` list them.
+
+- A `clientRequestId` doesn't have to be unique. If you sent more than one request with it (e.g. a
+  resend, or each run of a recurring schedule), you get the SMS of all of them; tell them apart by
+  `smsServerRequestId`.
+- `clientRequestId` is `null` for a request sent without one.
+- When no SMS is found, `checkStatus()` rejects with a `RayoSmsApiError` whose `status` is `404`. That
+  doesn't always mean the id is wrong: the API creates a request's SMS moments after accepting it, and
+  a scheduled SMS has none until the schedule sends it, so try again later. It stays `404` for good
+  when the request produced no SMS, e.g. no recipient was valid, or the same message had already been
+  sent to the recipients recently.
 
 To be told about status changes instead of asking, set `callbackWhenProcessedFlag` when sending and
 receive the delivery status callbacks at your account's callback URL.
@@ -211,7 +221,7 @@ or as long as the API's `Retry-After` header asks, up to a minute.
 accepted, and sending it again could deliver the SMS twice. Give every SMS a `clientRequestId`, and
 before sending one again, look it up with `checkStatus({ clientRequestId })`. The API creates a
 request's outgoing SMS moments after accepting it, so wait a little (a minute is plenty) before you
-take a `404` to mean it was not accepted.
+take a `404` to mean it was not accepted. A scheduled SMS stays `404` until the schedule sends it.
 
 ## Cancelling a call
 

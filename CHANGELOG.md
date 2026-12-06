@@ -11,7 +11,8 @@ is tagged in git (e.g. `v1.0.0`).
 ### Added
 
 - Check the delivery status of a request's SMS with `checkStatus()` (`GET /v1/check_status`), by
-  `smsServerRequestId` or `clientRequestId`: one status per recipient. `DELIVERY_STATUSES`,
+  `smsServerRequestId` or `clientRequestId`: one status per recipient of every request found, with
+  `clientRequestId` `null` for a request sent without one. `DELIVERY_STATUSES`,
   `FINAL_DELIVERY_STATUSES` and `isFinalDeliveryStatus()` tell which statuses will not change any more.
 - Check the account's balance with `getBalance()` (`GET /v1/balance_in_credits`).
 - Read requests are retried after a connection error, a timeout, `429` or a `5xx`: twice by default

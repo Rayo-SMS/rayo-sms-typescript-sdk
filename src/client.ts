@@ -174,7 +174,8 @@ export class RayoSmsClient {
   /**
    * Returns the delivery status of every SMS a request sent, one per recipient
    * (`GET /v1/check_status`). Look the request up by the `smsServerRequestId` that `sendSms()`
-   * returned, or by the `clientRequestId` you sent it with.
+   * returned, or by the `clientRequestId` you sent it with. A `clientRequestId` finds every request
+   * sent with it.
    *
    * ```ts
    * const statuses = await client.checkStatus({ clientRequestId: "order-1001" });
@@ -183,8 +184,9 @@ export class RayoSmsClient {
    * }
    * ```
    *
-   * The API creates a request's outgoing SMS moments after it accepts the request, so a request
-   * checked right after sending may not be found yet.
+   * The API creates a request's outgoing SMS moments after it accepts the request, and a scheduled
+   * SMS has none until the schedule sends it, so such a request is not found yet. A request that
+   * produced no SMS (no valid recipient, or a duplicate of a recent message) is never found.
    *
    * @throws {RayoSmsInvalidArgumentError} Not exactly one id was given; nothing was sent.
    * @throws {RayoSmsApiError} `404` when no SMS of the request is found, `401` for the API key.
