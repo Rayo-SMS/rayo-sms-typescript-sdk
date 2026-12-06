@@ -15,6 +15,12 @@ is tagged in git (e.g. `v1.0.0`).
   `clientRequestId` `null` for a request sent without one. `DELIVERY_STATUSES`,
   `FINAL_DELIVERY_STATUSES` and `isFinalDeliveryStatus()` tell which statuses will not change any more.
 - Check the account's balance with `getBalance()` (`GET /v1/balance_in_credits`).
+- List the account's sent messages with `listMessages()` (`GET /v1/messages`), one page at a time, or loop over
+  every one with `for await (const message of client.messages(query))`, which fetches the pages as it needs
+  them. The query filters by date, delivery status, mobile number, `clientRequestId`, request and schedule,
+  and can return each message's text.
+- List the account's credit orders with `listSmsCreditSales()` (`GET /v1/sms_credit_sales`), or loop over
+  every one with `smsCreditSales()`.
 - Read requests are retried after a connection error, a timeout, `429` or a `5xx`: twice by default
   (`maxRetries`, from 0 to 10), waiting longer each time or as long as `Retry-After` asks, up to a
   minute. Sends are never retried.
