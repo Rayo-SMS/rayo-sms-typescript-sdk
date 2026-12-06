@@ -36,8 +36,8 @@ const CALLS: [string, Call, string, string][] = [
  */
 async function rejection(
   call: Call,
+  id: unknown,
   answer: () => Response,
-  id: unknown = SCHEDULE_ID,
 ): Promise<{ error: unknown; requests: Request[] }> {
   const { fetch, requests } = fakeFetch(answer);
   const error = await call(clientWith(fetch), id as string).then(
@@ -64,6 +64,7 @@ describe("deleteSchedule", () => {
       "Problem destroying SMS Request Schedule: error cannot delete a schedule with delivery history";
     const { error } = await rejection(
       (client, id) => client.deleteSchedule(id),
+      SCHEDULE_ID,
       () => json(422, { error: reason }),
     );
 
@@ -101,33 +102,41 @@ describe("enableSchedule", () => {
 
 describe.each(CALLS)("%s", (_name, call, method, suffix) => {
   it("URL-encodes the id, sending it otherwise as it is", async () => {
-    const { requests } = await rejection(call, () => json(404, {}), " a/b?c#d ");
+    const { requests } = await rejection(call, " a?c#d ", () => json(404, {}));
 
     expect(requests[0]?.method).toBe(method);
-    expect(requests[0]?.url).toBe(
-      `${BASE_URL}/v1/sms_request_schedules/%20a%2Fb%3Fc%23d%20${suffix}`,
-    );
+    expect(requests[0]?.url).toBe(`${BASE_URL}/v1/sms_request_schedules/%20a%3Fc%23d%20${suffix}`);
   });
 
-  it.each([[""], ["   "], ["."], [".."], [null], [42]])(
-    "rejects the id %j without calling the API",
-    async (id) => {
-      const { error, requests } = await rejection(call, () => json(200, {}), id);
+  it.each([
+    [""],
+    ["   "],
+    ["."],
+    [".."],
+    ["a/b"],
+    ["../balance"],
+    ["a\\b"],
+    [undefined],
+    [null],
+    [42],
+  ])("rejects the id %j without calling the API", async (id) => {
+    const { error, requests } = await rejection(call, id, () => json(200, {}));
 
-      expect(error).toBeInstanceOf(RayoSmsInvalidArgumentError);
-      expect(requests).toHaveLength(0);
-    },
-  );
+    expect(error).toBeInstanceOf(RayoSmsInvalidArgumentError);
+    expect(requests).toHaveLength(0);
+  });
 
   it("rejects with a 404 for a schedule your account does not have", async () => {
-    const { error } = await rejection(call, () => json(404, { status: 404, error: "Not Found" }));
+    const { error } = await rejection(call, SCHEDULE_ID, () =>
+      json(404, { status: 404, error: "Not Found" }),
+    );
 
     expect(error).toBeInstanceOf(RayoSmsApiError);
     expect(error).toMatchObject({ status: 404, error: "Not Found" });
   });
 
   it("treats a 200 that does not report a success as a failure", async () => {
-    const { error } = await rejection(call, () =>
+    const { error } = await rejection(call, SCHEDULE_ID, () =>
       json(200, { result: { resultCode: "0", resultDescription: "FAILED" } }),
     );
 
@@ -139,14 +148,14 @@ describe.each(CALLS)("%s", (_name, call, method, suffix) => {
     ["a 5xx", () => json(503, { status: 503, error: "Service Unavailable" })],
     ["a 429", () => new Response(null, { status: 429, headers: { "Retry-After": "0" } })],
   ])("is never retried after %s", async (_case, answer) => {
-    const { error, requests } = await rejection(call, answer);
+    const { error, requests } = await rejection(call, SCHEDULE_ID, answer);
 
     expect(error).toBeInstanceOf(RayoSmsApiError);
     expect(requests).toHaveLength(1);
   });
 
   it("is never retried after a connection error", async () => {
-    const { error, requests } = await rejection(call, () => {
+    const { error, requests } = await rejection(call, SCHEDULE_ID, () => {
       throw new TypeError("fetch failed");
     });
 
@@ -156,10 +165,14 @@ describe.each(CALLS)("%s", (_name, call, method, suffix) => {
 });
 
 describe("a state change", () => {
-  it("is a failure when the answer has no state", async () => {
+  it.each([
+    ["no state", DELETED],
+    ["an unknown state", changed("paused")],
+  ])("is a failure when the answer has %s", async (_case, body) => {
     const { error } = await rejection(
       (client, id) => client.disableSchedule(id),
-      () => json(200, DELETED),
+      SCHEDULE_ID,
+      () => json(200, body),
     );
 
     expect(error).toBeInstanceOf(RayoSmsApiError);

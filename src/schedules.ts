@@ -22,6 +22,9 @@ export type ScheduleStateChangeResult =
  */
 export type ScheduleState = ScheduleStateChangeResult["smsRequestScheduleState"];
 
+/** Every state a schedule can be in after it was disabled or enabled. */
+const SCHEDULE_STATES: readonly ScheduleState[] = ["active", "disabled", "expired"];
+
 /**
  * Checks a schedule id and returns the path of the schedule. The id is sent as it is, URL-encoded;
  * the API checks that it is one of your schedules.
@@ -30,8 +33,9 @@ export function toSchedulePath(id: unknown): string {
   if (typeof id !== "string" || id.trim() === "") {
     throw new RayoSmsInvalidArgumentError("The schedule id must be a non-empty string.");
   }
-  // encodeURIComponent keeps dots, and a URL resolves "." and ".." as path segments.
-  if (id === "." || id === "..") {
+  // encodeURIComponent keeps dots, and a URL resolves "." and ".." as path segments; a proxy that
+  // decodes %2F or %5C could do the same with a slash or a backslash inside the id.
+  if (id === "." || id === ".." || /[/\\]/.test(id)) {
     throw new RayoSmsInvalidArgumentError(`The schedule id '${id}' is not a schedule id.`);
   }
   return `sms_request_schedules/${encodeURIComponent(id)}`;
@@ -49,9 +53,10 @@ export function toScheduleStateChangeResult(
   action: "disable" | "enable",
 ): ScheduleStateChangeResult {
   const result = toSuccessfulResult(status, data, action);
-  if (typeof result.smsRequestScheduleState !== "string") {
+  const states: readonly unknown[] = SCHEDULE_STATES;
+  if (!states.includes(result.smsRequestScheduleState)) {
     throw new RayoSmsApiError(
-      `The API answered HTTP ${String(status)} without the state of the schedule.`,
+      `The API answered HTTP ${String(status)} without a known state of the schedule.`,
       { status, resultCode: "1", body: data },
     );
   }
