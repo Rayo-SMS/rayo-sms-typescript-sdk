@@ -25,6 +25,11 @@ is tagged in git (e.g. `v1.0.0`).
   `disableSchedule()` and `enableSchedule()` (`PUT .../disable` and `.../enable`), by the `smsRequestScheduleId`
   that `sendSms()` returned. Disabling and enabling return the schedule's new state. These calls are never
   retried automatically.
+- Verify delivery status callbacks with `verifyDeliveryStatusCallback()`, which checks a web-standard
+  `Request` and returns its `DeliveryStatusCallback`, or with `verifyCallbackSignature()` and
+  `parseDeliveryStatusCallback()` for frameworks such as Express. The HMAC-SHA256 signature is checked with
+  Web Crypto, in constant time, against one or more signing secrets, and a `Date` header more than
+  `maxAgeSeconds` (300 by default) from now is rejected. A failed check throws `RayoSmsSignatureError`.
 - Read requests are retried after a connection error, a timeout, `429` or a `5xx`: twice by default
   (`maxRetries`, from 0 to 10), waiting longer each time or as long as `Retry-After` asks, up to a
   minute. Sends are never retried.

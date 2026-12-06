@@ -3,9 +3,10 @@
 Official TypeScript and JavaScript SDK for the Rayo SMS Gateway API.
 
 > **Status: in development, not yet on npm.** You can send an SMS now or schedule it, once or
-> repeatedly, check its delivery status, check your balance, and list your sent messages and credit
-> orders. Managing schedules and verifying delivery status callbacks come next. Until the first release,
-> use the [PHP SDK](https://github.com/Rayo-SMS/rayo-sms-php-sdk) or the HTTP API directly.
+> repeatedly, delete, disable and enable a schedule, check an SMS's delivery status, check your
+> balance, list your sent messages and credit orders, and verify delivery status callbacks. Until the
+> first release, use the [PHP SDK](https://github.com/Rayo-SMS/rayo-sms-php-sdk) or the HTTP API
+> directly.
 
 - **One package for JavaScript and TypeScript.** Written in TypeScript and published as compiled
   JavaScript with its type definitions: no separate `@types` package.
@@ -196,7 +197,8 @@ for (const { mobileNumber, status } of statuses) {
   sent to the recipients recently.
 
 To be told about status changes instead of asking, set `callbackWhenProcessedFlag` when sending and
-receive the delivery status callbacks at your account's callback URL.
+receive the delivery status callbacks at your account's callback URL: see
+[Receiving delivery status callbacks](#receiving-delivery-status-callbacks).
 
 ## Checking the balance (`GET /v1/balance_in_credits`)
 
@@ -264,6 +266,88 @@ for await (const sale of client.smsCreditSales({ dateFrom: new Date("2026-01-01T
 }
 ```
 
+## Receiving delivery status callbacks
+
+When you send an SMS with `callbackWhenProcessedFlag: true`, the API calls the callback URL set in
+**Actions → Settings → Callbacks API** each time the SMS's delivery status changes, with a `GET` or a
+`POST` as you chose there. Each call is signed with your account's signing secret, from the same
+page. Check the signature before you trust the update: anyone can call your URL.
+
+You need:
+
+- **The signing secret.** Keep it on the server, like the API key.
+- **The name of the signature header**, `X-...-Signature`. It depends on your brand: your brand's API
+  documentation gives it, under the delivery status callback.
+
+With a web-standard `Request` (Next.js route handlers, Hono, Deno, Bun, Cloudflare Workers),
+`verifyDeliveryStatusCallback()` checks the request and returns the update:
+
+```ts
+import { RayoSmsSignatureError, verifyDeliveryStatusCallback } from "@rayo-sms/sdk";
+
+export async function POST(request: Request): Promise<Response> {
+  try {
+    const update = await verifyDeliveryStatusCallback(request, {
+      signingSecret: process.env.SMS_CALLBACK_SIGNING_SECRET,
+      signatureHeader: "X-...-Signature",
+    });
+    // update.internalSmsOutDeliveryId is the SMS (the `id` of a listed message),
+    // update.clientRequestId your reference, if you gave one.
+    await recordDeliveryStatus(update.internalSmsOutDeliveryId, update.status);
+    return new Response(null, { status: 204 });
+  } catch (error) {
+    if (error instanceof RayoSmsSignatureError) return new Response(null, { status: 401 });
+    throw error;
+  }
+}
+```
+
+With Express, or another framework without a `Request`, give `verifyCallbackSignature()` the parts
+of the request, and read the update with `parseDeliveryStatusCallback()`. The signature covers the
+**raw** body: keep it with `express.raw()`, because a body parsed and serialized again may differ
+from the one that was signed.
+
+```ts
+import express from "express";
+import { parseDeliveryStatusCallback, verifyCallbackSignature } from "@rayo-sms/sdk";
+
+app.post("/sms/callback", express.raw({ type: "application/json" }), async (req, res) => {
+  const body = req.body.toString("utf8");
+  const valid = await verifyCallbackSignature({
+    signingSecret: process.env.SMS_CALLBACK_SIGNING_SECRET,
+    signature: req.get("X-...-Signature"),
+    method: req.method,
+    contentType: req.get("Content-Type"),
+    path: new URL(req.originalUrl, "http://localhost").pathname,
+    payload: body, // for a GET: the raw query string, without the "?"
+    date: req.get("Date"),
+  });
+  if (!valid) return res.sendStatus(401);
+
+  const update = parseDeliveryStatusCallback(body, req.method);
+  // ...
+  res.sendStatus(204);
+});
+```
+
+- **The path** is the one in your callback URL. If a proxy or a mount point changes it before your
+  handler, pass the callback URL's path to `verifyCallbackSignature()`.
+- **No query string in a `GET` callback URL.** The API adds its parameters after a second `?` and
+  signs only its own, so a `GET` callback to a URL such as `https://<your-host>/sms?token=abc` never
+  verifies. Put such a token in the path instead, or choose `POST`.
+- **Replays.** A callback is rejected when its `Date` header is more than 5 minutes from your
+  server's clock, before or after, so a recorded callback cannot be sent again later. Keep the clock
+  in sync, set `maxAgeSeconds` to allow more, or set it to `null` to turn the check off.
+- **Changing the signing secret.** When you replace the secret in the web application, the API signs
+  with the old one until it expires. Give both while that lasts:
+  `signingSecret: [newSecret, oldSecret]`.
+- An update can arrive more than once, and updates can arrive out of order: compare
+  `lastStatusUpdatedTimestampUtc` before you overwrite a newer status with an older one.
+- **A signed update the SDK cannot read**, such as one with a `status` newer than your SDK version,
+  throws a `RayoSmsInvalidArgumentError` after the signature passed. Answer it with a `2xx` and log
+  it, then upgrade the SDK: an error answer makes the API send the same update again until it gives
+  up. Malformed options throw the same error, so log it where you will see it.
+
 ## Errors
 
 Every error the SDK throws is a `RayoSmsError`. Check the subclass to tell them apart:
@@ -274,6 +358,7 @@ Every error the SDK throws is a `RayoSmsError`. Check the subclass to tell them 
 | `RayoSmsApiError`             | The API answered with an error: `status` (`401`, `404`, `422`, `5xx`, or `3xx` when `baseUrl` redirects), `error`, `resultCode`, `resultDescription` and `body`. |
 | `RayoSmsConnectionError`      | No response arrived. The original error is its `cause`.                                                                                                          |
 | `RayoSmsTimeoutError`         | A `RayoSmsConnectionError`: no response within `timeoutMs`.                                                                                                      |
+| `RayoSmsSignatureError`       | A delivery status callback's signature or `Date` header is missing or wrong. Answer with `401`.                                                                  |
 
 ```ts
 import { RayoSmsApiError, RayoSmsConnectionError } from "@rayo-sms/sdk";
