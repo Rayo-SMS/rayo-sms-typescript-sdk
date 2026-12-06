@@ -21,6 +21,10 @@ is tagged in git (e.g. `v1.0.0`).
   and can return each message's text.
 - List the account's credit orders with `listSmsCreditSales()` (`GET /v1/sms_credit_sales`), or loop over
   every one with `smsCreditSales()`.
+- Delete, disable and enable a schedule with `deleteSchedule()` (`DELETE /v1/sms_request_schedules/{id}`),
+  `disableSchedule()` and `enableSchedule()` (`PUT .../disable` and `.../enable`), by the `smsRequestScheduleId`
+  that `sendSms()` returned. Disabling and enabling return the schedule's new state. These calls are never
+  retried automatically.
 - Read requests are retried after a connection error, a timeout, `429` or a `5xx`: twice by default
   (`maxRetries`, from 0 to 10), waiting longer each time or as long as `Retry-After` asks, up to a
   minute. Sends are never retried.
