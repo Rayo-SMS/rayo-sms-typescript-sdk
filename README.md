@@ -136,8 +136,8 @@ await client.sendSms({
 ## Checking delivery status (`GET /v1/check_status`)
 
 Look a request up by the `smsServerRequestId` that `sendSms()` returned, or by the `clientRequestId`
-you sent it with. Give one of the two: the SDK rejects both, so it is clear which one is used. You get
-one status per recipient:
+you sent it with, exactly as you sent it (the SDK doesn't trim it). Give one of the two: the SDK
+rejects both, so it is clear which one is used. You get one status per recipient:
 
 ```ts
 import { isFinalDeliveryStatus } from "@rayo-sms/sdk";
