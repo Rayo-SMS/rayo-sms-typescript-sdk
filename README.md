@@ -332,6 +332,9 @@ app.post("/sms/callback", express.raw({ type: "application/json" }), async (req,
 
 - **The path** is the one in your callback URL. If a proxy or a mount point changes it before your
   handler, pass the callback URL's path to `verifyCallbackSignature()`.
+- **No query string in a `GET` callback URL.** The API adds its parameters after a second `?` and
+  signs only its own, so a `GET` callback to a URL such as `https://<your-host>/sms?token=abc` never
+  verifies. Put such a token in the path instead, or choose `POST`.
 - **Replays.** A callback is rejected when its `Date` header is more than 5 minutes from your
   server's clock, before or after, so a recorded callback cannot be sent again later. Keep the clock
   in sync, set `maxAgeSeconds` to allow more, or set it to `null` to turn the check off.
@@ -340,6 +343,10 @@ app.post("/sms/callback", express.raw({ type: "application/json" }), async (req,
   `signingSecret: [newSecret, oldSecret]`.
 - An update can arrive more than once, and updates can arrive out of order: compare
   `lastStatusUpdatedTimestampUtc` before you overwrite a newer status with an older one.
+- **A signed update the SDK cannot read**, such as one with a `status` newer than your SDK version,
+  throws a `RayoSmsInvalidArgumentError` after the signature passed. Answer it with a `2xx` and log
+  it, then upgrade the SDK: an error answer makes the API send the same update again until it gives
+  up. Malformed options throw the same error, so log it where you will see it.
 
 ## Errors
 
