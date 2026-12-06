@@ -74,6 +74,7 @@ describe("listSmsCreditSales", () => {
       { dateFrom: "2026-12-02T00:00:00Z", dateTo: "2026-12-01T00:00:00Z" },
     ],
     ["a blank cursor", { cursor: "  " }],
+    ["a limit, which credit orders do not take", { limit: 10 }],
   ])("rejects %s without calling the API", async (_case, bad) => {
     const { fetch, requests } = fakeFetch(() => json(200, page([], null)));
     const error = await clientWith(fetch)

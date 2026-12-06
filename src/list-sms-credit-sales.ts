@@ -1,5 +1,11 @@
 import type { components } from "./generated/openapi.ts";
-import { type ListQuery, toListParameters, checkPage } from "./pagination.ts";
+import {
+  checkPage,
+  LIST_QUERY_FIELDS,
+  type ListQuery,
+  rejectUnknownFields,
+  toListParameters,
+} from "./pagination.ts";
 
 /**
  * One order of SMS credits your account bought: what it cost (`amount` before VAT, `vatAmount` and
@@ -22,6 +28,7 @@ export type ListSmsCreditSalesQuery = ListQuery;
 export function toListSmsCreditSalesParameters(
   query: Record<string, unknown>,
 ): Record<string, string> {
+  rejectUnknownFields(query, LIST_QUERY_FIELDS);
   return toListParameters(query);
 }
 

@@ -10,12 +10,13 @@ export interface ListQuery {
   /** `asc` returns the oldest first (the default), `desc` the newest. */
   sort?: SortOrder | undefined;
   /**
-   * Only what was created at or after this moment: a `Date`, or an RFC 3339 string with an offset.
+   * Only what dates from this moment on (messages by when they were created, credit orders by when
+   * they were sold): a `Date`, or an RFC 3339 string with an offset.
    */
   dateFrom?: Date | string | undefined;
   /**
-   * Only what was created before this moment (`dateTo` itself is excluded): a `Date`, or an RFC 3339
-   * string with an offset. It must be later than `dateFrom`.
+   * Only what dates from before this moment (`dateTo` itself is excluded), as for `dateFrom`: a
+   * `Date`, or an RFC 3339 string with an offset. It must be later than `dateFrom`.
    */
   dateTo?: Date | string | undefined;
   /**
@@ -32,6 +33,25 @@ export function toQueryRecord(query: unknown, method: string): Record<string, un
     throw new RayoSmsInvalidArgumentError(`${method}() takes a query object.`);
   }
   return query;
+}
+
+/** The fields every list query takes. */
+export const LIST_QUERY_FIELDS: readonly string[] = ["sort", "dateFrom", "dateTo", "cursor"];
+
+/**
+ * Throws for a field the endpoint does not take, so that a misspelled filter cannot silently list
+ * everything.
+ */
+export function rejectUnknownFields(
+  query: Record<string, unknown>,
+  fields: readonly string[],
+): void {
+  const unknown = Object.keys(query).find((field) => !fields.includes(field));
+  if (unknown !== undefined) {
+    throw new RayoSmsInvalidArgumentError(
+      `The query has no '${unknown}' field. It takes ${fields.join(", ")}.`,
+    );
+  }
 }
 
 /** Checks `sort`, `dateFrom`, `dateTo` and `cursor` and returns their query string parameters. */
@@ -97,23 +117,31 @@ export function checkPage(status: number, data: unknown, itemsField: string): vo
 
 /**
  * Yields every item of every page, fetching each page only when the previous one has been used up.
- * It stops after the page whose `nextCursor` is `null`.
+ * It stops after the page whose `nextCursor` is `null`. When `signal` aborts, it rejects with the
+ * signal's reason at the next item, even in the middle of the last page.
  */
 export async function* paginate<Item>(
   fetchPage: (cursor: string | undefined) => Promise<{ items: Item[]; nextCursor: string | null }>,
   firstCursor: string | undefined,
+  signal: AbortSignal | undefined,
 ): AsyncGenerator<Item, void, undefined> {
   let cursor = firstCursor;
+  const used = new Set<string>();
   for (;;) {
+    if (cursor !== undefined) used.add(cursor);
     const { items, nextCursor } = await fetchPage(cursor);
-    yield* items;
+    for (const item of items) {
+      signal?.throwIfAborted();
+      yield item;
+    }
+    signal?.throwIfAborted();
     if (nextCursor === null) return;
-    // A cursor that does not move would fetch the same page forever.
-    if (nextCursor === cursor) {
-      throw new RayoSmsApiError("The API returned the same page cursor twice.", {
-        status: 200,
-        body: undefined,
-      });
+    // A cursor that comes back would fetch the same pages forever.
+    if (used.has(nextCursor)) {
+      throw new RayoSmsApiError(
+        "The API returned a page cursor it had already returned; the iteration stopped to avoid an endless loop.",
+        { status: 200, body: { nextCursor } },
+      );
     }
     cursor = nextCursor;
   }

@@ -282,10 +282,14 @@ export class RayoSmsClient {
   messages(query?: ListMessagesQuery, options?: RequestOptions): AsyncGenerator<Message, void> {
     const { cursor, ...parameters } = toListMessagesParameters(toQueryRecord(query, "messages"));
     const signal = options?.signal;
-    return paginate(async (next) => {
-      const page = await this.#listMessages(withCursor(parameters, next), signal);
-      return { items: page.messages, nextCursor: page.pagination.nextCursor };
-    }, cursor);
+    return paginate(
+      async (next) => {
+        const page = await this.#listMessages(withCursor(parameters, next), signal);
+        return { items: page.messages, nextCursor: page.pagination.nextCursor };
+      },
+      cursor,
+      signal,
+    );
   }
 
   /**
@@ -337,10 +341,14 @@ export class RayoSmsClient {
       toQueryRecord(query, "smsCreditSales"),
     );
     const signal = options?.signal;
-    return paginate(async (next) => {
-      const page = await this.#listSmsCreditSales(withCursor(parameters, next), signal);
-      return { items: page.smsCreditSales, nextCursor: page.pagination.nextCursor };
-    }, cursor);
+    return paginate(
+      async (next) => {
+        const page = await this.#listSmsCreditSales(withCursor(parameters, next), signal);
+        return { items: page.smsCreditSales, nextCursor: page.pagination.nextCursor };
+      },
+      cursor,
+      signal,
+    );
   }
 
   async #listMessages(

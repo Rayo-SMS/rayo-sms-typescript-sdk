@@ -1,7 +1,14 @@
 import { DELIVERY_STATUSES, type DeliveryStatus } from "./check-status.ts";
 import { RayoSmsInvalidArgumentError } from "./errors.ts";
 import type { components } from "./generated/openapi.ts";
-import { type ListQuery, toListParameters, toNonEmptyString, checkPage } from "./pagination.ts";
+import {
+  checkPage,
+  LIST_QUERY_FIELDS,
+  type ListQuery,
+  rejectUnknownFields,
+  toListParameters,
+  toNonEmptyString,
+} from "./pagination.ts";
 
 /**
  * One SMS your account sent, with its delivery status. `id` is the same as the
@@ -15,8 +22,11 @@ export type Message = components["schemas"]["Message"];
 /** One page of messages, with the `pagination.nextCursor` of the next page. */
 export type MessagesPage = components["schemas"]["MessagesResponse"];
 
-/** The most messages a page can hold, and the most `smsServerRequestId`s a query can give. */
+/** The most messages a page can hold. */
 export const MAX_MESSAGES_PAGE_LIMIT = 100;
+
+/** The most `smsServerRequestId`s a messages query can give. */
+const MAX_SMS_SERVER_REQUEST_IDS = 100;
 
 /** Which messages to list, and how. Every field is optional. */
 export interface ListMessagesQuery extends ListQuery {
@@ -26,7 +36,10 @@ export interface ListMessagesQuery extends ListQuery {
   status?: DeliveryStatus | readonly DeliveryStatus[] | undefined;
   /** Only messages sent to a mobile number that ends with these digits, optionally after a `+`. */
   mobileNumber?: string | undefined;
-  /** Only messages whose `clientRequestId` is exactly this value (case-sensitive). */
+  /**
+   * Only messages whose `clientRequestId` is exactly this value: case-sensitive, and sent as it is,
+   * untrimmed.
+   */
   clientRequestId?: string | undefined;
   /** Only messages of this request, or of these requests (up to 100). */
   smsServerRequestId?: string | readonly string[] | undefined;
@@ -36,8 +49,20 @@ export interface ListMessagesQuery extends ListQuery {
   returnMessageContent?: boolean | undefined;
 }
 
+const MESSAGES_QUERY_FIELDS: readonly string[] = [
+  ...LIST_QUERY_FIELDS,
+  "limit",
+  "status",
+  "mobileNumber",
+  "clientRequestId",
+  "smsServerRequestId",
+  "smsRequestScheduleId",
+  "returnMessageContent",
+];
+
 /** Checks a messages query and returns its query string parameters. */
 export function toListMessagesParameters(query: Record<string, unknown>): Record<string, string> {
+  rejectUnknownFields(query, MESSAGES_QUERY_FIELDS);
   const parameters = toListParameters(query);
   const {
     limit,
@@ -102,9 +127,9 @@ function toStatuses(value: unknown): string[] {
 
 function toRequestIds(value: unknown): string[] {
   const ids: unknown[] = Array.isArray(value) ? value : [value];
-  if (ids.length === 0 || ids.length > MAX_MESSAGES_PAGE_LIMIT) {
+  if (ids.length === 0 || ids.length > MAX_SMS_SERVER_REQUEST_IDS) {
     throw new RayoSmsInvalidArgumentError(
-      `The 'smsServerRequestId' field must have from 1 to ${String(MAX_MESSAGES_PAGE_LIMIT)} ids.`,
+      `The 'smsServerRequestId' field must have from 1 to ${String(MAX_SMS_SERVER_REQUEST_IDS)} ids.`,
     );
   }
   return ids.map((id) => toId(id, "smsServerRequestId"));

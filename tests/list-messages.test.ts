@@ -159,6 +159,7 @@ describe("listMessages", () => {
     ["a returnMessageContent that is not a boolean", { returnMessageContent: "true" }],
     ["an empty cursor", { cursor: "" }],
     ["a query that is not an object", "status=sent"],
+    ["a misspelled field", { statuses: ["failure"] }],
   ])("rejects %s without calling the API", async (_case, bad) => {
     const { fetch, requests } = fakeFetch(() => json(200, page([], null)));
     const error = await clientWith(fetch)
@@ -265,6 +266,18 @@ describe("messages", () => {
     expect(requests).toHaveLength(2);
   });
 
+  it("stops with an error when cursors start to cycle", async () => {
+    const { fetch, requests } = pages({
+      "": page([message("m1")], "c2"),
+      c2: page([message("m2")], "c3"),
+      c3: page([message("m3")], "c2"),
+    });
+    const error = await collect(clientWith(fetch).messages()).catch((caught: unknown) => caught);
+
+    expect(error).toBeInstanceOf(RayoSmsApiError);
+    expect(requests).toHaveLength(3);
+  });
+
   it("cancels the iteration when the signal aborts", async () => {
     const controller = new AbortController();
     const reason = new Error("user cancelled");
@@ -280,5 +293,34 @@ describe("messages", () => {
 
     expect(error).toBe(reason);
     expect(requests).toHaveLength(1);
+  });
+
+  it("stops in the middle of the last page when the signal aborts", async () => {
+    const controller = new AbortController();
+    const reason = new Error("user cancelled");
+    const { fetch } = pages({ "": page([message("m1"), message("m2"), message("m3")], null) });
+    const seen: string[] = [];
+    const error = await (async () => {
+      for await (const { id } of clientWith(fetch).messages({}, { signal: controller.signal })) {
+        seen.push(id);
+        if (id === "m1") controller.abort(reason);
+      }
+    })().catch((caught: unknown) => caught);
+
+    expect(error).toBe(reason);
+    expect(seen).toEqual(["m1"]);
+  });
+
+  it("rejects when the signal aborts after the last item", async () => {
+    const controller = new AbortController();
+    const reason = new Error("user cancelled");
+    const { fetch } = pages({ "": page([message("m1")], null) });
+    const error = await (async () => {
+      for await (const { id } of clientWith(fetch).messages({}, { signal: controller.signal })) {
+        if (id === "m1") controller.abort(reason);
+      }
+    })().catch((caught: unknown) => caught);
+
+    expect(error).toBe(reason);
   });
 });
