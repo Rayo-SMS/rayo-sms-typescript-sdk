@@ -1,0 +1,83 @@
+{
+  "name": "@rayo-sms/sdk",
+  "version": "0.0.0",
+  "description": "Official TypeScript/JavaScript SDK for the Rayo SMS Gateway API",
+  "keywords": [
+    "sms",
+    "sms-api",
+    "sms-gateway",
+    "rayo-sms",
+    "typescript",
+    "javascript",
+    "nodejs",
+    "sdk"
+  ],
+  "homepage": "https://github.com/Rayo-SMS/rayo-sms-typescript-sdk#readme",
+  "bugs": {
+    "url": "https://github.com/Rayo-SMS/rayo-sms-typescript-sdk/issues"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/Rayo-SMS/rayo-sms-typescript-sdk.git"
+  },
+  "license": "MIT",
+  "author": "Rayo SMS",
+  "type": "module",
+  "sideEffects": false,
+  "exports": {
+    ".": {
+      "import": {
+        "types": "./dist/index.d.ts",
+        "default": "./dist/index.js"
+      },
+      "require": {
+        "types": "./dist/index.d.cts",
+        "default": "./dist/index.cjs"
+      }
+    },
+    "./package.json": "./package.json"
+  },
+  "main": "./dist/index.cjs",
+  "module": "./dist/index.js",
+  "types": "./dist/index.d.cts",
+  "files": [
+    "dist"
+  ],
+  "engines": {
+    "node": ">=22"
+  },
+  "publishConfig": {
+    "access": "public"
+  },
+  "scripts": {
+    "build": "tsdown",
+    "check:package": "publint --strict && attw --pack .",
+    "format": "prettier --write .",
+    "format:check": "prettier --check .",
+    "generate:types": "node scripts/generate-types.ts",
+    "lint": "eslint .",
+    "prepublishOnly": "npm run typecheck && npm run lint && npm run format:check && npm test && npm run build && npm run check:package",
+    "test": "vitest run --typecheck",
+    "test:watch": "vitest --typecheck",
+    "typecheck": "tsc --noEmit"
+  },
+  "devDependencies": {
+    "@arethetypeswrong/cli": "^0.18.5",
+    "@eslint/js": "^10.0.1",
+    "@types/node": "^22.20.7",
+    "eslint": "^10.16.0",
+    "openapi-typescript": "^7.13.0",
+    "prettier": "^3.10.2",
+    "publint": "^0.3.25",
+    "tsdown": "^0.23.8",
+    "typescript": "~6.0.3",
+    "typescript-eslint": "^8.74.0",
+    "vitest": "^5.1.2",
+    "yaml": "^2.9.1"
+  },
+  "overrides": {
+    "openapi-typescript": {
+      "typescript": "$typescript"
+    }
+  }
+}

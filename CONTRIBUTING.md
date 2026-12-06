@@ -1,0 +1,147 @@
+# Contributing to Rayo SMS TypeScript SDK
+
+Thank you for your interest in contributing to the **Rayo SMS TypeScript SDK**! We welcome bug reports, enhancements,
+documentation improvements, and pull requests from the community.
+
+## Table of Contents
+
+- [Getting Started](#getting-started)
+- [Development Environment](#development-environment)
+- [Project Structure](#project-structure)
+- [Regenerating the API Types](#regenerating-the-api-types)
+- [Coding Standards & Design Guidelines](#coding-standards--design-guidelines)
+- [Running the Checks](#running-the-checks)
+- [Opening a Pull Request](#opening-a-pull-request)
+- [Reporting Bugs or Security Issues](#reporting-bugs-or-security-issues)
+
+---
+
+## Getting Started
+
+1. **Fork** the repository on GitHub:
+   [`https://github.com/Rayo-SMS/rayo-sms-typescript-sdk`](https://github.com/Rayo-SMS/rayo-sms-typescript-sdk)
+2. **Clone** your fork locally:
+   ```bash
+   git clone https://github.com/<your-username>/rayo-sms-typescript-sdk.git
+   cd rayo-sms-typescript-sdk
+   ```
+3. **Create a feature or bugfix branch** from the default branch:
+   ```bash
+   git checkout -b feat/your-feature-name
+   ```
+
+---
+
+## Development Environment
+
+You need Node.js `24` for development (`.tool-versions` pins the exact version for
+[asdf](https://asdf-vm.com/) and [mise](https://mise.jdx.dev/)) and npm, which comes with it. The published package
+supports Node.js `22` or later.
+
+Install the dependencies:
+
+```bash
+npm ci
+```
+
+---
+
+## Project Structure
+
+```text
+.
+├── CHANGELOG.md                 # Notable changes, per release
+├── scripts/
+│   └── generate-types.ts        # Generates src/generated/openapi.ts from the OpenAPI spec
+├── src/
+│   ├── generated/
+│   │   └── openapi.ts           # Generated API types: never edit by hand
+│   └── index.ts                 # The package's public exports
+├── tests/
+│   └── openapi-types.test-d.ts  # Type tests for the generated types
+├── tsdown.config.ts             # Builds dist/ as ESM and CommonJS, with type definitions
+└── vitest.config.ts             # Test runner configuration
+```
+
+---
+
+## Regenerating the API Types
+
+`src/generated/openapi.ts` is generated from the API's OpenAPI spec. When the API changes, regenerate it from the
+published spec of any brand (a local path or an `https` URL) and commit the result:
+
+```bash
+npm run generate:types -- https://<api-docs-host>/openapi.yaml
+```
+
+Every brand publishes the same API under its own name and domains, so the script removes the brand's name, domains,
+code samples and the brand-specific callback signature header before generating. It fails if the output still names
+the brand: extend the clean-up in `scripts/generate-types.ts` rather than editing the generated file. The output is
+the same whichever brand's spec you use.
+
+---
+
+## Coding Standards & Design Guidelines
+
+When contributing code, please follow these rules:
+
+1. **No runtime dependencies**:
+   - Use the built-in `fetch`, `URL` and Web Crypto (`globalThis.crypto.subtle`), not `node:` modules, in `src/`, so
+     the SDK runs on Node.js 22+, Bun, Deno and serverless or edge runtimes.
+2. **Types from the spec**:
+   - Build request, response and callback types on `src/generated/openapi.ts` rather than writing them by hand, so
+     a change in the API shows up as a type error.
+   - Give every exported function and method an explicit return type.
+3. **Domain-Agnostic Placeholders**:
+   - Never hardcode specific business domain names in code, tests, or documentation.
+   - Use `https://<base-url>` in documentation and `.example.invalid` (RFC 2606) in tests.
+4. **No Real Credentials or Personal Data**:
+   - Never include real API keys, signing secrets, or real phone numbers in code, tests, or commit history. Use
+     dummy values (e.g. `00000000-0000-0000-0000-000000000000` and `306900000001`) in tests.
+   - Tests never call the real API: they replace `fetch`.
+5. **Server-side only**:
+   - The API key acts as the whole account. Never add code or documentation that suggests using the SDK in a
+     browser.
+
+Prettier formats the code and ESLint (with `typescript-eslint`'s strict, type-checked rules) lints it. In `src/`,
+ESLint also rejects Node.js built-in modules and globals such as `Buffer` and `process`, and exported functions
+without an explicit return type.
+
+---
+
+## Running the Checks
+
+All pull requests must include tests covering any new functionality or bug fixes. Run what CI runs:
+
+```bash
+npm run typecheck
+npm run lint
+npm run format:check
+npm test
+npm run build
+npm run check:package
+```
+
+`npm test` runs the unit tests (`tests/**/*.test.ts`) and the type tests (`tests/**/*.test-d.ts`).
+`npm run check:package` checks the built package with [publint](https://publint.dev/) and
+[Are the Types Wrong?](https://arethetypeswrong.github.io/), so that both `import` and `require` get the right code
+and types.
+
+---
+
+## Opening a Pull Request
+
+1. Ensure all the checks above pass.
+2. Update `README.md` if your change introduces new public functions, types, or options.
+3. Add an entry under `[Unreleased]` in `CHANGELOG.md` for every change that users of the SDK can notice.
+4. Push your branch to your fork and open a Pull Request against `Rayo-SMS/rayo-sms-typescript-sdk`.
+5. Fill out the Pull Request template clearly describing **what** changed and **why**.
+
+---
+
+## Reporting Bugs or Security Issues
+
+- **Bugs & Enhancements**: Open a GitHub Issue describing the steps to reproduce, the Node.js (or other runtime)
+  version, expected behavior, and actual behavior.
+- **Security Vulnerabilities**: Please do **not** post sensitive security vulnerabilities in public issues. Report
+  security concerns privately to the repository maintainers via GitHub Security Advisories.
