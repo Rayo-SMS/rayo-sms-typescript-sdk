@@ -13,6 +13,14 @@ export {
   isFinalDeliveryStatus,
 } from "./check-status.ts";
 export type { CheckStatusQuery, DeliveryStatus, SmsDeliveryStatus } from "./check-status.ts";
+export { MAX_MESSAGES_PAGE_LIMIT } from "./list-messages.ts";
+export type { ListMessagesQuery, Message, MessagesPage } from "./list-messages.ts";
+export type {
+  ListSmsCreditSalesQuery,
+  SmsCreditSale,
+  SmsCreditSalesPage,
+} from "./list-sms-credit-sales.ts";
+export type { ListQuery, SortOrder } from "./pagination.ts";
 export {
   RayoSmsApiError,
   RayoSmsConnectionError,

@@ -13,6 +13,21 @@ import {
 } from "./check-status.ts";
 import { isRecord } from "./is-record.ts";
 import {
+  type ListMessagesQuery,
+  type Message,
+  type MessagesPage,
+  toListMessagesParameters,
+  toMessagesPage,
+} from "./list-messages.ts";
+import {
+  type ListSmsCreditSalesQuery,
+  type SmsCreditSale,
+  type SmsCreditSalesPage,
+  toListSmsCreditSalesParameters,
+  toSmsCreditSalesPage,
+} from "./list-sms-credit-sales.ts";
+import { paginate, toQueryRecord } from "./pagination.ts";
+import {
   type SendSmsRequest,
   type SendSmsResult,
   toSendSmsBody,
@@ -228,6 +243,135 @@ export class RayoSmsClient {
   }
 
   /**
+   * Returns one page of the SMS your account sent, with their delivery status
+   * (`GET /v1/messages`): the oldest first, 25 to a page, unless the query says otherwise.
+   *
+   * ```ts
+   * const page = await client.listMessages({ status: "delivered", sort: "desc", limit: 50 });
+   * const next = page.pagination.nextCursor; // null on the last page
+   * if (next !== null) await client.listMessages({ status: "delivered", sort: "desc", limit: 50, cursor: next });
+   * ```
+   *
+   * To get the next page, call it again with the same query and the page's `pagination.nextCursor`
+   * as `cursor`. {@link RayoSmsClient.messages} does this for you.
+   *
+   * @throws {RayoSmsInvalidArgumentError} The query is malformed; nothing was sent.
+   * @throws {RayoSmsApiError} `422` for a query the API rejects, such as a cursor of another `sort`,
+   *   or `401` for the API key.
+   * @throws {RayoSmsConnectionError} No response arrived, even after the retries.
+   */
+  async listMessages(query?: ListMessagesQuery, options?: RequestOptions): Promise<MessagesPage> {
+    const parameters = toListMessagesParameters(toQueryRecord(query, "listMessages"));
+    return this.#listMessages(parameters, options?.signal);
+  }
+
+  /**
+   * Yields every SMS that matches the query, fetching the pages (`GET /v1/messages`) one at a time,
+   * only as the loop needs them. Stopping the loop early fetches no further page.
+   *
+   * ```ts
+   * for await (const message of client.messages({ dateFrom: "2026-12-01T00:00:00+02:00" })) {
+   *   console.log(message.mobileNumber, message.status);
+   * }
+   * ```
+   *
+   * The query is checked at once: a malformed one throws a {@link RayoSmsInvalidArgumentError}
+   * before anything is fetched. A failed page rejects the loop with the error of that page, after
+   * the retries. `options.signal` cancels the whole iteration.
+   */
+  messages(query?: ListMessagesQuery, options?: RequestOptions): AsyncGenerator<Message, void> {
+    const { cursor, ...parameters } = toListMessagesParameters(toQueryRecord(query, "messages"));
+    const signal = options?.signal;
+    return paginate(async (next) => {
+      const page = await this.#listMessages(withCursor(parameters, next), signal);
+      return { items: page.messages, nextCursor: page.pagination.nextCursor };
+    }, cursor);
+  }
+
+  /**
+   * Returns one page of your account's credit orders (`GET /v1/sms_credit_sales`): the oldest first,
+   * 25 to a page, unless the query says otherwise.
+   *
+   * ```ts
+   * const page = await client.listSmsCreditSales({ sort: "desc" });
+   * for (const sale of page.smsCreditSales) console.log(sale.soldAtUtc, sale.numberOfCredits);
+   * ```
+   *
+   * To get the next page, call it again with the same query and the page's `pagination.nextCursor`
+   * as `cursor`. {@link RayoSmsClient.smsCreditSales} does this for you.
+   *
+   * @throws {RayoSmsInvalidArgumentError} The query is malformed; nothing was sent.
+   * @throws {RayoSmsApiError} `422` for a query the API rejects, such as a cursor of another `sort`,
+   *   or `401` for the API key.
+   * @throws {RayoSmsConnectionError} No response arrived, even after the retries.
+   */
+  async listSmsCreditSales(
+    query?: ListSmsCreditSalesQuery,
+    options?: RequestOptions,
+  ): Promise<SmsCreditSalesPage> {
+    const parameters = toListSmsCreditSalesParameters(toQueryRecord(query, "listSmsCreditSales"));
+    return this.#listSmsCreditSales(parameters, options?.signal);
+  }
+
+  /**
+   * Yields every credit order that matches the query, fetching the pages
+   * (`GET /v1/sms_credit_sales`) one at a time, only as the loop needs them. Stopping the loop early
+   * fetches no further page.
+   *
+   * ```ts
+   * let credits = 0;
+   * for await (const sale of client.smsCreditSales({ dateFrom: new Date("2026-01-01T00:00:00Z") })) {
+   *   credits += sale.numberOfCredits;
+   * }
+   * ```
+   *
+   * The query is checked at once: a malformed one throws a {@link RayoSmsInvalidArgumentError}
+   * before anything is fetched. A failed page rejects the loop with the error of that page, after
+   * the retries. `options.signal` cancels the whole iteration.
+   */
+  smsCreditSales(
+    query?: ListSmsCreditSalesQuery,
+    options?: RequestOptions,
+  ): AsyncGenerator<SmsCreditSale, void> {
+    const { cursor, ...parameters } = toListSmsCreditSalesParameters(
+      toQueryRecord(query, "smsCreditSales"),
+    );
+    const signal = options?.signal;
+    return paginate(async (next) => {
+      const page = await this.#listSmsCreditSales(withCursor(parameters, next), signal);
+      return { items: page.smsCreditSales, nextCursor: page.pagination.nextCursor };
+    }, cursor);
+  }
+
+  async #listMessages(
+    parameters: Record<string, string>,
+    signal: AbortSignal | undefined,
+  ): Promise<MessagesPage> {
+    const { status, data } = await this.#request({
+      method: "GET",
+      path: "messages",
+      query: parameters,
+      signal,
+      retry: true,
+    });
+    return toMessagesPage(status, data);
+  }
+
+  async #listSmsCreditSales(
+    parameters: Record<string, string>,
+    signal: AbortSignal | undefined,
+  ): Promise<SmsCreditSalesPage> {
+    const { status, data } = await this.#request({
+      method: "GET",
+      path: "sms_credit_sales",
+      query: parameters,
+      signal,
+      retry: true,
+    });
+    return toSmsCreditSalesPage(status, data);
+  }
+
+  /**
    * Sends the request, retrying a read request that failed in a way that may pass, and returns the
    * status and parsed body of the successful response.
    */
@@ -316,6 +460,14 @@ export class RayoSmsClient {
 
     return { status, data: parseBody(text), location, retryAfter };
   }
+}
+
+/** The query string parameters of a list page: the query's own, plus the page's cursor if any. */
+function withCursor(
+  parameters: Record<string, string>,
+  cursor: string | undefined,
+): Record<string, string> {
+  return cursor === undefined ? parameters : { ...parameters, cursor };
 }
 
 /** The wait before retry number `attempt + 1`: doubling from 500 ms up to 8 s, with jitter. */
