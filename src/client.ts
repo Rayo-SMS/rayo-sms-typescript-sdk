@@ -16,6 +16,9 @@ import { VERSION } from "./version.ts";
 /** How long to wait for the API, in milliseconds, unless the client's `timeoutMs` says otherwise. */
 export const DEFAULT_TIMEOUT_MS = 10_000;
 
+/** The longest `timeoutMs`: JavaScript timers treat anything longer (about 24.8 days) as 1 ms. */
+export const MAX_TIMEOUT_MS = 2_147_483_647;
+
 /** The settings of a {@link RayoSmsClient}. */
 export interface RayoSmsClientOptions {
   /**
@@ -25,10 +28,15 @@ export interface RayoSmsClientOptions {
   apiKey: string;
   /**
    * The API base URL of the brand you have an account with, such as `https://<base-url>`. The
-   * `/v1` path is optional: the client adds it when it is missing.
+   * `/v1` path is optional: the client adds it when it is missing. Plain `http` is accepted only
+   * for local development hosts (`localhost`, `*.localhost`, `*.test`, `127.0.0.1`, `[::1]`),
+   * because the API key would otherwise cross the network unencrypted.
    */
   baseUrl: string;
-  /** How long to wait for each response, in milliseconds. Defaults to 10 seconds. */
+  /**
+   * How long to wait for each response, in milliseconds: from 1 to {@link MAX_TIMEOUT_MS}.
+   * Defaults to 10 seconds.
+   */
   timeoutMs?: number | undefined;
   /**
    * The `fetch` to use instead of the runtime's built-in one, for example to go through a proxy or
@@ -114,13 +122,13 @@ export class RayoSmsClient {
    *   for an unknown sender id.
    * @throws {RayoSmsConnectionError} No response arrived, or none in time ({@link RayoSmsTimeoutError}).
    */
-  async sendSms(request: SendSmsRequest, options: RequestOptions = {}): Promise<SendSmsResult> {
+  async sendSms(request: SendSmsRequest, options?: RequestOptions): Promise<SendSmsResult> {
     const body = toSendSmsBody(request);
     const { status, data } = await this.#request({
       method: "POST",
       path: "send_sms",
       body,
-      signal: options.signal,
+      signal: options?.signal,
     });
     return toSendSmsResult(status, data);
   }
@@ -135,7 +143,8 @@ export class RayoSmsClient {
       Authorization: `Bearer ${this.#apiKey}`,
       "User-Agent": `rayo-sms-typescript-sdk/${VERSION}`,
     };
-    const init: RequestInit = { method: request.method, headers };
+    // A redirect means a wrong baseUrl: following it would turn a POST into a GET or drop the key.
+    const init: RequestInit = { method: request.method, headers, redirect: "manual" };
     if (request.body !== undefined) {
       headers["Content-Type"] = "application/json";
       init.body = JSON.stringify(request.body);
@@ -153,10 +162,12 @@ export class RayoSmsClient {
     signal?.addEventListener("abort", forwardAbort, { once: true });
 
     let status: number;
+    let location: string | null;
     let text: string;
     try {
       const response = await this.#fetch(new URL(request.path, this.baseUrl), init);
       status = response.status;
+      location = response.headers.get("Location");
       text = await response.text();
     } catch (error) {
       if (signal?.aborted) throw signal.reason;
@@ -175,6 +186,8 @@ export class RayoSmsClient {
     }
 
     const data = parseBody(text);
+    if (status === 0 || (status >= 300 && status <= 399))
+      throw redirectError(status, location, data);
     if (status < 200 || status > 299) throw apiError(status, data);
     return { status, data };
   }
@@ -201,8 +214,10 @@ function normalizeBaseUrl(value: unknown): string {
       "The 'baseUrl' option must be a full URL, such as https://<base-url>.",
     );
   }
-  if (url.protocol !== "https:" && url.protocol !== "http:") {
-    throw new RayoSmsInvalidArgumentError("The 'baseUrl' option must be an https (or http) URL.");
+  if (url.protocol !== "https:" && !(url.protocol === "http:" && isLocalHost(url.hostname))) {
+    throw new RayoSmsInvalidArgumentError(
+      "The 'baseUrl' option must be an https URL (http is accepted only for local development hosts).",
+    );
   }
   if (url.username !== "" || url.password !== "" || url.search !== "" || url.hash !== "") {
     throw new RayoSmsInvalidArgumentError(
@@ -214,11 +229,23 @@ function normalizeBaseUrl(value: unknown): string {
   return `${url.origin}${path}/`;
 }
 
+/** Whether `hostname` is a local development host, where plain http is acceptable. */
+function isLocalHost(hostname: string): boolean {
+  const host = hostname.toLowerCase();
+  return (
+    host === "localhost" ||
+    host.endsWith(".localhost") ||
+    host.endsWith(".test") ||
+    /^127(\.\d{1,3}){3}$/.test(host) ||
+    host === "[::1]"
+  );
+}
+
 function normalizeTimeout(value: unknown): number {
   if (value === undefined) return DEFAULT_TIMEOUT_MS;
-  if (typeof value !== "number" || !Number.isFinite(value) || value <= 0) {
+  if (typeof value !== "number" || !(value > 0 && value <= MAX_TIMEOUT_MS)) {
     throw new RayoSmsInvalidArgumentError(
-      "The 'timeoutMs' option must be a positive number of milliseconds.",
+      `The 'timeoutMs' option must be a number of milliseconds from 1 to ${String(MAX_TIMEOUT_MS)}.`,
     );
   }
   return value;
@@ -232,6 +259,14 @@ function parseBody(text: string): unknown {
   } catch {
     return text;
   }
+}
+
+function redirectError(status: number, location: string | null, data: unknown): RayoSmsApiError {
+  const target = location === null ? "" : ` to ${location}`;
+  return new RayoSmsApiError(
+    `The API answered with a redirect (HTTP ${String(status)})${target}: check the client's baseUrl.`,
+    { status, body: data },
+  );
 }
 
 function apiError(status: number, data: unknown): RayoSmsApiError {

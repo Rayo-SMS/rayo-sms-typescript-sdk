@@ -1,4 +1,4 @@
-export { DEFAULT_TIMEOUT_MS, RayoSmsClient } from "./client.ts";
+export { DEFAULT_TIMEOUT_MS, MAX_TIMEOUT_MS, RayoSmsClient } from "./client.ts";
 export type { RayoSmsClientOptions, RequestOptions } from "./client.ts";
 export {
   RayoSmsApiError,

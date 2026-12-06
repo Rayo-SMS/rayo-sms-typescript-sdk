@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   DEFAULT_TIMEOUT_MS,
+  MAX_TIMEOUT_MS,
   RayoSmsApiError,
   RayoSmsClient,
   RayoSmsConnectionError,
@@ -34,6 +35,10 @@ describe("RayoSmsClient", () => {
       [`  ${BASE_URL}/V1//  `, `${BASE_URL}/V1/`],
       [`${BASE_URL}/sms`, `${BASE_URL}/sms/v1/`],
       ["http://localhost:3000", "http://localhost:3000/v1/"],
+      ["http://app.localhost:3000/", "http://app.localhost:3000/v1/"],
+      ["http://sms.test", "http://sms.test/v1/"],
+      ["http://127.0.0.1:3000", "http://127.0.0.1:3000/v1/"],
+      ["http://[::1]:3000", "http://[::1]:3000/v1/"],
     ])("normalizes %s to %s", (baseUrl, expected) => {
       expect(new RayoSmsClient({ apiKey: API_KEY, baseUrl }).baseUrl).toBe(expected);
     });
@@ -45,6 +50,9 @@ describe("RayoSmsClient", () => {
       [`${BASE_URL}/?brand=x`],
       [`${BASE_URL}/#v1`],
       ["https://user:secret@api.example.invalid"],
+      ["http://api.example.invalid"],
+      ["http://localhost.example.invalid"],
+      ["http://192.168.1.10:3000"],
     ])("rejects %j", (baseUrl) => {
       expect(() => new RayoSmsClient({ apiKey: API_KEY, baseUrl })).toThrow(
         RayoSmsInvalidArgumentError,
@@ -85,14 +93,29 @@ describe("RayoSmsClient", () => {
   });
 
   describe("timeoutMs", () => {
-    it.each([[0], [-1], [Number.NaN], [Number.POSITIVE_INFINITY]])("rejects %s", (timeoutMs) => {
-      expect(() => new RayoSmsClient({ apiKey: API_KEY, baseUrl: BASE_URL, timeoutMs })).toThrow(
-        RayoSmsInvalidArgumentError,
-      );
-    });
+    it.each([[0], [-1], [Number.NaN], [Number.POSITIVE_INFINITY], [MAX_TIMEOUT_MS + 1], ["5000"]])(
+      "rejects %s",
+      (timeoutMs) => {
+        expect(
+          () =>
+            new RayoSmsClient({
+              apiKey: API_KEY,
+              baseUrl: BASE_URL,
+              timeoutMs: timeoutMs as number,
+            }),
+        ).toThrow(RayoSmsInvalidArgumentError);
+      },
+    );
 
     it("defaults to ten seconds", () => {
       expect(DEFAULT_TIMEOUT_MS).toBe(10_000);
+    });
+
+    it("accepts the longest delay a timer can wait", () => {
+      expect(
+        () => new RayoSmsClient({ apiKey: API_KEY, baseUrl: BASE_URL, timeoutMs: MAX_TIMEOUT_MS }),
+      ).not.toThrow();
+      expect(MAX_TIMEOUT_MS).toBe(2 ** 31 - 1);
     });
   });
 
@@ -156,6 +179,40 @@ describe("RayoSmsClient", () => {
       );
     });
 
+    it("reports a redirect instead of following it", async () => {
+      const { fetch, requests } = fakeFetch(
+        () =>
+          new Response(null, {
+            status: 301,
+            headers: { Location: "https://elsewhere.example.invalid/" },
+          }),
+      );
+      const error = await clientWith(fetch)
+        .sendSms(SMS)
+        .catch((caught: unknown) => caught);
+
+      expect(requests).toHaveLength(1);
+      expect(requests[0]?.redirect).toBe("manual");
+      expect(error).toBeInstanceOf(RayoSmsApiError);
+      expect(error).toMatchObject({ status: 301 });
+      expect((error as Error).message).toBe(
+        "The API answered with a redirect (HTTP 301) to https://elsewhere.example.invalid/: check the client's baseUrl.",
+      );
+    });
+
+    it("reports an opaque redirect, which has no status or location", async () => {
+      // Browsers answer redirect: "manual" with status 0; Response.error() has the same shape.
+      const fetch: typeof globalThis.fetch = () => Promise.resolve(Response.error());
+      const error = await clientWith(fetch)
+        .sendSms(SMS)
+        .catch((caught: unknown) => caught);
+
+      expect(error).toBeInstanceOf(RayoSmsApiError);
+      expect((error as Error).message).toBe(
+        "The API answered with a redirect (HTTP 0): check the client's baseUrl.",
+      );
+    });
+
     it("keeps a body that is not JSON as text", async () => {
       const { fetch } = fakeFetch(() => new Response("Bad Gateway", { status: 502 }));
       const error = await clientWith(fetch)
@@ -212,6 +269,13 @@ describe("RayoSmsClient", () => {
       await expect(clientWith(fetch).sendSms(SMS, { signal: controller.signal })).rejects.toBe(
         reason,
       );
+    });
+
+    it("accepts null options from JavaScript callers", async () => {
+      const { fetch } = fakeFetch(() => json(200, SUCCESS));
+      await expect(clientWith(fetch).sendSms(SMS, null as never)).resolves.toMatchObject({
+        resultCode: "1",
+      });
     });
 
     it("sends nothing when the signal is already aborted", async () => {

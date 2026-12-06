@@ -53,12 +53,12 @@ const { smsServerRequestId } = await client.sendSms({
 
 CommonJS works the same way: `const { RayoSmsClient } = require("@rayo-sms/sdk");`.
 
-| Option      | Description                                                                   |
-| ----------- | ----------------------------------------------------------------------------- |
-| `apiKey`    | Required. Your API key. A leading `Bearer ` is ignored.                       |
-| `baseUrl`   | Required. `https://<base-url>`, with or without the `/v1` path.               |
-| `timeoutMs` | How long to wait for each response, in milliseconds. Defaults to `10000`.     |
-| `fetch`     | A `fetch` to use instead of the runtime's, for example to go through a proxy. |
+| Option      | Description                                                                                                                                                                 |
+| ----------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `apiKey`    | Required. Your API key. A leading `Bearer ` is ignored.                                                                                                                     |
+| `baseUrl`   | Required. `https://<base-url>`, with or without the `/v1` path. Plain `http` only for local development hosts (`localhost`, `*.localhost`, `*.test`, `127.0.0.1`, `[::1]`). |
+| `timeoutMs` | How long to wait for each response, in milliseconds, up to `2147483647` (about 24.8 days). Defaults to `10000`.                                                             |
+| `fetch`     | A `fetch` to use instead of the runtime's, for example to go through a proxy.                                                                                               |
 
 ## Sending an SMS (`POST /v1/send_sms`)
 
@@ -136,12 +136,12 @@ await client.sendSms({
 
 Every error the SDK throws is a `RayoSmsError`. Check the subclass to tell them apart:
 
-| Error                         | When                                                                                                                   |
-| ----------------------------- | ---------------------------------------------------------------------------------------------------------------------- |
-| `RayoSmsInvalidArgumentError` | The SDK rejected the input before sending anything, e.g. a missing `fromLabel` or a date without offset.               |
-| `RayoSmsApiError`             | The API answered with an error: `status` (`401`, `422`, `5xx`), `error`, `resultCode`, `resultDescription` and `body`. |
-| `RayoSmsConnectionError`      | No response arrived. The original error is its `cause`.                                                                |
-| `RayoSmsTimeoutError`         | A `RayoSmsConnectionError`: no response within `timeoutMs`.                                                            |
+| Error                         | When                                                                                                                                                      |
+| ----------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `RayoSmsInvalidArgumentError` | The SDK rejected the input before sending anything, e.g. a missing `fromLabel` or a date without offset.                                                  |
+| `RayoSmsApiError`             | The API answered with an error: `status` (`401`, `422`, `5xx`, or `3xx` when `baseUrl` redirects), `error`, `resultCode`, `resultDescription` and `body`. |
+| `RayoSmsConnectionError`      | No response arrived. The original error is its `cause`.                                                                                                   |
+| `RayoSmsTimeoutError`         | A `RayoSmsConnectionError`: no response within `timeoutMs`.                                                                                               |
 
 ```ts
 import { RayoSmsApiError, RayoSmsConnectionError } from "@rayo-sms/sdk";

@@ -15,7 +15,7 @@ is tagged in git (e.g. `v1.0.0`).
 - Send an SMS now or schedule it with `sendSms()` (`POST /v1/send_sms`): to mobile numbers and contact groups, given
   as strings or arrays, with `clientRequestId`, `callbackWhenProcessedFlag`, `simulateSendFlag` and a one-off or
   recurring `schedule`. Date-times are a `Date` or an RFC 3339 string with an offset. The input is checked before
-  anything is sent, and a send is never retried automatically, so an SMS cannot go out twice.
+  anything is sent, and a send is never retried automatically, so the SDK itself never sends an SMS twice.
 - Errors: `RayoSmsError`, and its subclasses `RayoSmsInvalidArgumentError`, `RayoSmsApiError` (with `status`,
   `error`, `resultCode`, `resultDescription` and `body`), `RayoSmsConnectionError` and `RayoSmsTimeoutError`.
 - Every call takes an optional `AbortSignal`.
