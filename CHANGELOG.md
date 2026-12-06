@@ -10,6 +10,15 @@ is tagged in git (e.g. `v1.0.0`).
 
 ### Added
 
+- `RayoSmsClient`, configured with your API key and the API base URL (`/v1` is added when missing), with an optional
+  `timeoutMs` (10 seconds by default) and a custom `fetch`.
+- Send an SMS now or schedule it with `sendSms()` (`POST /v1/send_sms`): to mobile numbers and contact groups, given
+  as strings or arrays, with `clientRequestId`, `callbackWhenProcessedFlag`, `simulateSendFlag` and a one-off or
+  recurring `schedule`. Date-times are a `Date` or an RFC 3339 string with an offset. The input is checked before
+  anything is sent, and a send is never retried automatically, so the SDK itself never sends an SMS twice.
+- Errors: `RayoSmsError`, and its subclasses `RayoSmsInvalidArgumentError`, `RayoSmsApiError` (with `status`,
+  `error`, `resultCode`, `resultDescription` and `body`), `RayoSmsConnectionError` and `RayoSmsTimeoutError`.
+- Every call takes an optional `AbortSignal`.
 - The API's request, response and delivery status callback types, generated from its OpenAPI spec and exported as
   `paths`, `operations`, `components` and `webhooks`.
 

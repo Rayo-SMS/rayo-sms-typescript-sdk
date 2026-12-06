@@ -1,7 +1,24 @@
+export { DEFAULT_TIMEOUT_MS, MAX_TIMEOUT_MS, RayoSmsClient } from "./client.ts";
+export type { RayoSmsClientOptions, RequestOptions } from "./client.ts";
+export {
+  RayoSmsApiError,
+  RayoSmsConnectionError,
+  RayoSmsError,
+  RayoSmsInvalidArgumentError,
+  RayoSmsTimeoutError,
+} from "./errors.ts";
+export type { RayoSmsApiErrorDetails } from "./errors.ts";
+export type {
+  OneOffSchedule,
+  RecurringSchedule,
+  SendSmsRequest,
+  SendSmsResult,
+  SmsSchedule,
+} from "./send-sms.ts";
+export { VERSION } from "./version.ts";
+
 /**
- * The API's request, response and callback types, generated from its OpenAPI spec.
- *
- * The client, the callback signature check and the friendlier type names come next; these types
- * are what they are built on, so the SDK cannot drift from the API.
+ * The API's request, response and callback types, generated from its OpenAPI spec: what the
+ * client's own types are built on.
  */
 export type { components, operations, paths, webhooks } from "./generated/openapi.ts";
