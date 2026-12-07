@@ -29,10 +29,10 @@ a server or in a serverless function, and never ship the key to a browser or a m
 npm install @rayo-sms/sdk
 ```
 
-Or `pnpm add @rayo-sms/sdk`, `yarn add @rayo-sms/sdk` or `bun add @rayo-sms/sdk`. In Deno, import
-`npm:@rayo-sms/sdk`. The package is published from this repository's release workflow, with an
-[npm provenance](https://docs.npmjs.com/generating-provenance-statements) statement that links each
-version to the commit it was built from.
+Or `pnpm add @rayo-sms/sdk`, `yarn add @rayo-sms/sdk` or `bun add @rayo-sms/sdk`. Versions published
+from this repository's release workflow carry an
+[npm provenance](https://docs.npmjs.com/generating-provenance-statements) statement that links them
+to the commit they were built from.
 
 ## Quick start
 

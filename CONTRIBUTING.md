@@ -52,7 +52,7 @@ npm ci
 ```text
 .
 ├── .github/workflows/
-│   ├── ci.yml                   # Every check, on Node.js 22, 24 and 26, for each push and pull request
+│   ├── ci.yml                   # Every check, on Node.js 22, 24 and 26, for each pull request and each push to main
 │   └── release.yml              # Publishes to npm when a GitHub Release is published
 ├── CHANGELOG.md                 # Notable changes, per release
 ├── scripts/
