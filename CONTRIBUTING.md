@@ -12,6 +12,7 @@ documentation improvements, and pull requests from the community.
 - [Coding Standards & Design Guidelines](#coding-standards--design-guidelines)
 - [Running the Checks](#running-the-checks)
 - [Opening a Pull Request](#opening-a-pull-request)
+- [Releasing](#releasing)
 - [Reporting Bugs or Security Issues](#reporting-bugs-or-security-issues)
 
 ---
@@ -50,6 +51,9 @@ npm ci
 
 ```text
 .
+├── .github/workflows/
+│   ├── ci.yml                   # Every check, on Node.js 22, 24 and 26, for each pull request and each push to main
+│   └── release.yml              # Publishes to npm when a GitHub Release is published
 ├── CHANGELOG.md                 # Notable changes, per release
 ├── scripts/
 │   └── generate-types.ts        # Generates src/generated/openapi.ts from the OpenAPI spec
@@ -160,6 +164,34 @@ and types.
 3. Add an entry under `[Unreleased]` in `CHANGELOG.md` for every change that users of the SDK can notice.
 4. Push your branch to your fork and open a Pull Request against `Rayo-SMS/rayo-sms-typescript-sdk`.
 5. Fill out the Pull Request template clearly describing **what** changed and **why**.
+
+---
+
+## Releasing
+
+Maintainers release from `main`, following [Semantic Versioning](https://semver.org/). Until 1.0, a minor version
+may change the SDK's interface, and a patch version only fixes it.
+
+1. **Open a release pull request.** Run `npm version <version> --no-git-tag-version`, set the same version in
+   `src/version.ts` (a test checks they match), and in `CHANGELOG.md` rename `[Unreleased]` to `[<version>] - <date>`,
+   with a new empty `[Unreleased]` above it and the comparison links at the bottom updated. Merge it once CI passes.
+2. **Publish a GitHub Release** from `main` with the tag `v<version>` (for example `v0.1.0`), titled with the version,
+   and the changelog's section as its notes. Tick "Set as a pre-release" for a version with a `-`, such as
+   `0.2.0-beta.1`.
+3. **The release workflow publishes it.** `.github/workflows/release.yml` checks that the tag matches `package.json`,
+   runs every check (through `prepublishOnly`) and publishes to npm: under the `latest` tag, or `next` for a
+   pre-release. npm signs in the workflow by trusted publishing (OIDC), so the repository holds no npm token, and
+   adds a provenance statement.
+4. **Check the result** on <https://www.npmjs.com/package/@rayo-sms/sdk>: the version, its provenance and the README.
+
+If the workflow fails, fix the cause in a new pull request, delete the GitHub Release and its tag, and publish the
+release again. A version already published to npm can never be published again: release the fix as the next patch
+version.
+
+**Setting up trusted publishing (once).** On npmjs.com, in the package's **Settings → Trusted Publisher**, add GitHub
+Actions with the organization `Rayo-SMS`, the repository `rayo-sms-typescript-sdk` and the workflow file name
+`release.yml`, with no environment. Then, under **Publishing access**, choose "Require two-factor authentication and
+disallow tokens". npm's trusted publishing needs npm 11.5.1 or later, which the workflow installs.
 
 ---
 

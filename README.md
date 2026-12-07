@@ -2,11 +2,12 @@
 
 Official TypeScript and JavaScript SDK for the Rayo SMS Gateway API.
 
-> **Status: in development, not yet on npm.** You can send an SMS now or schedule it, once or
-> repeatedly, delete, disable and enable a schedule, check an SMS's delivery status, check your
-> balance, list your sent messages and credit orders, and verify delivery status callbacks. Until the
-> first release, use the [PHP SDK](https://github.com/Rayo-SMS/rayo-sms-php-sdk) or the HTTP API
-> directly.
+Send an SMS now or schedule it, once or repeatedly; delete, disable and enable a schedule; check an
+SMS's delivery status and your balance; list your sent messages and credit orders; and verify the
+delivery status callbacks the API sends you.
+
+> **Version 0.x.** The SDK covers the whole public API, but until 1.0 a minor version (0.2, 0.3...)
+> may still change its interface. Every change is listed in the [changelog](CHANGELOG.md).
 
 - **One package for JavaScript and TypeScript.** Written in TypeScript and published as compiled
   JavaScript with its type definitions: no separate `@types` package.
@@ -24,11 +25,14 @@ a server or in a serverless function, and never ship the key to a browser or a m
 
 ## Installation
 
-Once released:
-
 ```bash
 npm install @rayo-sms/sdk
 ```
+
+Or `pnpm add @rayo-sms/sdk`, `yarn add @rayo-sms/sdk` or `bun add @rayo-sms/sdk`. Versions published
+from this repository's release workflow carry an
+[npm provenance](https://docs.npmjs.com/generating-provenance-statements) statement that links them
+to the commit they were built from.
 
 ## Quick start
 

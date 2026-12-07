@@ -8,6 +8,10 @@ is tagged in git (e.g. `v1.0.0`).
 
 ## [Unreleased]
 
+## [0.1.0] - 2026-12-07
+
+The first release: the whole public API of the SMS Gateway.
+
 ### Added
 
 - Check the delivery status of a request's SMS with `checkStatus()` (`GET /v1/check_status`), by
@@ -45,4 +49,5 @@ is tagged in git (e.g. `v1.0.0`).
 - The API's request, response and delivery status callback types, generated from its OpenAPI spec and exported as
   `paths`, `operations`, `components` and `webhooks`.
 
-[Unreleased]: https://github.com/Rayo-SMS/rayo-sms-typescript-sdk/commits/main
+[Unreleased]: https://github.com/Rayo-SMS/rayo-sms-typescript-sdk/compare/v0.1.0...HEAD
+[0.1.0]: https://github.com/Rayo-SMS/rayo-sms-typescript-sdk/releases/tag/v0.1.0
