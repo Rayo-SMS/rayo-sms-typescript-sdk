@@ -177,21 +177,25 @@ may change the SDK's interface, and a patch version only fixes it.
    with a new empty `[Unreleased]` above it and the comparison links at the bottom updated. Merge it once CI passes.
 2. **Publish a GitHub Release** from `main` with the tag `v<version>` (for example `v0.1.0`), titled with the version,
    and the changelog's section as its notes. Tick "Set as a pre-release" for a version with a `-`, such as
-   `0.2.0-beta.1`.
-3. **The release workflow publishes it.** `.github/workflows/release.yml` checks that the tag matches `package.json`,
-   runs every check (through `prepublishOnly`) and publishes to npm: under the `latest` tag, or `next` for a
-   pre-release. npm signs in the workflow by trusted publishing (OIDC), so the repository holds no npm token, and
-   adds a provenance statement.
+   `0.2.0-beta.1`. If the package has no trusted publisher yet, add it first (see below).
+3. **The release workflow publishes it.** `.github/workflows/release.yml` checks that the tagged commit is on `main` and
+   that the tag matches `package.json`, runs every check (through `prepublishOnly`) and publishes to npm: under the
+   `latest` tag, or `next` for a pre-release. npm signs in the workflow by trusted publishing (OIDC), so the
+   repository holds no npm token, and adds a provenance statement.
 4. **Check the result** on <https://www.npmjs.com/package/@rayo-sms/sdk>: the version, its provenance and the README.
 
 If the workflow fails, fix the cause in a new pull request, delete the GitHub Release and its tag, and publish the
 release again. A version already published to npm can never be published again: release the fix as the next patch
 version.
 
-**Setting up trusted publishing (once).** On npmjs.com, in the package's **Settings → Trusted Publisher**, add GitHub
-Actions with the organization `Rayo-SMS`, the repository `rayo-sms-typescript-sdk` and the workflow file name
-`release.yml`, with no environment. Then, under **Publishing access**, choose "Require two-factor authentication and
-disallow tokens". npm's trusted publishing needs npm 11.5.1 or later, which the workflow installs.
+**Setting up trusted publishing.** npm adds a trusted publisher only to a package that already exists, so 0.1.0 was
+published by hand and the package has no trusted publisher yet. Add it just before the next release: a new trusted
+publisher expires if no publish uses it within 2 days (if that happens, delete it and add it again). On npmjs.com, in
+the package's **Settings → Trusted Publisher**, choose GitHub Actions with the organization `Rayo-SMS`, the repository
+`rayo-sms-typescript-sdk` and the workflow file name `release.yml`, with no environment, and allow **npm publish**: a
+new trusted publisher allows only `npm stage publish` by default, and the workflow runs `npm publish`. Keep
+**Publishing access** on "Require two-factor authentication and disallow bypass 2fa tokens", which trusted publishing
+works with. npm's trusted publishing needs npm 11.5.1 or later, which the workflow installs.
 
 ---
 
