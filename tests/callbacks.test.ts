@@ -272,6 +272,14 @@ describe("verifyCallbackSignature", () => {
     expect(await verifyCallbackSignature(POST_PARTS)).toBe(true);
   });
 
+  it("checks an empty path as /, and rejects a signature made with an empty path", async () => {
+    const parts = { ...POST_PARTS, path: "" };
+    const emptyPathSignature = await sign(["post", "application/json", "", BODY, DATE]);
+
+    expect(await verifyCallbackSignature({ ...parts, signature: ROOT_POST_SIGNATURE })).toBe(true);
+    expect(await verifyCallbackSignature({ ...parts, signature: emptyPathSignature })).toBe(false);
+  });
+
   it("rejects the signature of a GET's query string", async () => {
     const parts = { ...POST_PARTS, payload: QUERY, signature: GET_SIGNATURE };
 

@@ -40,8 +40,8 @@ export interface CallbackSignatureParts extends CallbackCheckOptions {
   /** The request's `Content-Type` header. */
   contentType?: string | null | undefined;
   /**
-   * The request's path, without the query string, as it appears in your callback URL, or `/` when
-   * the URL has no path.
+   * The request's path, without the query string, as it appears in your callback URL. When the URL
+   * has no path, give `/` or an empty string: both are checked as `/`, which the API signs.
    */
   path: string;
   /** The request's raw body. */
@@ -216,7 +216,9 @@ async function signatureFailure(parts: CallbackSignatureParts): Promise<string |
   const signatureBytes = fromHex(signature.trim());
   if (signatureBytes === undefined) return "The callback's signature is not a SHA-256 hex digest.";
 
-  const signed = ["post", contentType ?? "", path, payload, date].join(",");
+  // Some URL parsers give "" for a callback URL without a path, for which the API signs "/".
+  const signedPath = path === "" ? "/" : path;
+  const signed = ["post", contentType ?? "", signedPath, payload, date].join(",");
   const data = new TextEncoder().encode(signed);
   for (const secret of secrets) {
     if (await verifyHmac(secret, signatureBytes, data)) return undefined;

@@ -18,7 +18,7 @@ supports `GET` callbacks.
   errors, while JavaScript ignores them.
 - `verifyDeliveryStatusCallback()` rejects a request that is not a `POST` with `RayoSmsSignatureError`.
 - For a callback URL without a path, such as `https://<your-host>`, the signature is checked with the path `/`, which
-  the API now signs, and no longer with an empty path too.
+  the API now signs, and no longer with an empty path too. `verifyCallbackSignature()` reads an empty `path` as `/`.
 
 ### Removed
 

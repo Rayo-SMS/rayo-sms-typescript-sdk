@@ -338,8 +338,8 @@ app.post("/sms/callback", express.raw({ type: "application/json" }), async (req,
 ```
 
 - **The path** is the one in your callback URL. If a proxy or a mount point changes it before your
-  handler, pass the callback URL's path to `verifyCallbackSignature()`, or `/` when the URL has no
-  path.
+  handler, pass the callback URL's path to `verifyCallbackSignature()`. When the URL has no path, an
+  empty path is checked as `/`, which the API signs.
 - **Replays.** A callback is rejected when its `Date` header is more than 5 minutes from your
   server's clock, before or after, so a recorded callback cannot be sent again later. Keep the clock
   in sync, set `maxAgeSeconds` to allow more, or set it to `null` to turn the check off.
