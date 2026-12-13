@@ -673,8 +673,7 @@ export interface webhooks {
             path?: never;
             cookie?: never;
         };
-        /** Delivery Updates via a Callback Webhook (GET) */
-        get: operations["receiveDeliveryStatusUpdateByGet"];
+        get?: never;
         put?: never;
         /** Delivery Updates via a Callback Webhook (POST) */
         post: operations["receiveDeliveryStatusUpdateByPost"];
@@ -1212,38 +1211,6 @@ export interface components {
         SmsServerRequestId: string;
         /** @description Date header included as the final value in the callback signing string. */
         CallbackDate: string;
-        /** @description Unique identifier (a UUID) of the request that sent the SMS. It is the `smsServerRequestId` that `send_sms` returns, and that `check_status` and `GET /v1/messages` return too. One request may send more than one SMS, e.g. to a group with more than one member. */
-        CallbackSmsServerRequestId: string;
-        /** @description This is the identifier that you have provided when you sent your initial request. Since this parameter is optional on requests, then it may not be present on the delivery reports. */
-        CallbackClientRequestId: string;
-        /** @description Unique identifier (a UUID) of the SMS sent out. It is the `internalSmsOutDeliveryId` that `check_status` returns, and the `id` that `GET /v1/messages` returns. */
-        CallbackInternalSmsOutDeliveryId: string;
-        /** @description This is the Sender Identifier that has been used to send the SMS out. */
-        CallbackSenderId: string;
-        /** @description This is the mobile number that the SMS has been sent out to. */
-        CallbackMobileNumber: string;
-        /** @description This is the delivery status of the outgoing SMS. Read about the possible values above. */
-        CallbackStatus: components["schemas"]["DeliveryStatus"];
-        /**
-         * @description Usually it contains `no error` but it may contain an error description if the status implies an error. It is left out when no error description has been recorded.
-         *     Until December 2026 this specification declared it as required. The callbacks did not change, but code generated from the
-         *     specification may need a check for a missing value.
-         */
-        CallbackErrorDescription: string;
-        /** @description UTC RFC3339 timestamp for when the SMS request was received. */
-        CallbackRequestTimestamp: string;
-        /** @description Legacy RFC822 timestamp for when the SMS request was received. */
-        CallbackRequestedTimestamp: string;
-        /** @description Legacy RFC822 timestamp of the last status update. */
-        CallbackLastStatusUpdatedTimestamp: string;
-        /** @description UTC RFC3339 timestamp of the last status update. */
-        CallbackLastStatusUpdatedTimestampUtc: string;
-        /** @description IANA time-zone identifier from the API user's preference. */
-        CallbackTimeZone: string;
-        /** @description The request timestamp represented in the API user's preferred time zone. */
-        CallbackRequestedTimestampInUserTimeZone: string;
-        /** @description The last-status timestamp represented in the API user's preferred time zone. */
-        CallbackLastStatusUpdatedTimestampInUserTimeZone: string;
     };
     requestBodies: never;
     headers: never;
@@ -1813,60 +1780,6 @@ export interface operations {
                 };
             };
             "5XX": components["responses"]["ServerError"];
-        };
-    };
-    receiveDeliveryStatusUpdateByGet: {
-        parameters: {
-            query: {
-                /** @description Unique identifier (a UUID) of the request that sent the SMS. It is the `smsServerRequestId` that `send_sms` returns, and that `check_status` and `GET /v1/messages` return too. One request may send more than one SMS, e.g. to a group with more than one member. */
-                smsServerRequestId: components["parameters"]["CallbackSmsServerRequestId"];
-                /** @description This is the identifier that you have provided when you sent your initial request. Since this parameter is optional on requests, then it may not be present on the delivery reports. */
-                clientRequestId?: components["parameters"]["CallbackClientRequestId"];
-                /** @description Unique identifier (a UUID) of the SMS sent out. It is the `internalSmsOutDeliveryId` that `check_status` returns, and the `id` that `GET /v1/messages` returns. */
-                internalSmsOutDeliveryId: components["parameters"]["CallbackInternalSmsOutDeliveryId"];
-                /** @description This is the Sender Identifier that has been used to send the SMS out. */
-                senderId: components["parameters"]["CallbackSenderId"];
-                /** @description This is the mobile number that the SMS has been sent out to. */
-                mobileNumber: components["parameters"]["CallbackMobileNumber"];
-                /** @description This is the delivery status of the outgoing SMS. Read about the possible values above. */
-                status: components["parameters"]["CallbackStatus"];
-                /**
-                 * @description Usually it contains `no error` but it may contain an error description if the status implies an error. It is left out when no error description has been recorded.
-                 *     Until December 2026 this specification declared it as required. The callbacks did not change, but code generated from the
-                 *     specification may need a check for a missing value.
-                 */
-                errorDescription?: components["parameters"]["CallbackErrorDescription"];
-                /** @description UTC RFC3339 timestamp for when the SMS request was received. */
-                requestTimestamp: components["parameters"]["CallbackRequestTimestamp"];
-                /** @description Legacy RFC822 timestamp for when the SMS request was received. */
-                requestedTimestamp: components["parameters"]["CallbackRequestedTimestamp"];
-                /** @description Legacy RFC822 timestamp of the last status update. */
-                lastStatusUpdatedTimestamp: components["parameters"]["CallbackLastStatusUpdatedTimestamp"];
-                /** @description UTC RFC3339 timestamp of the last status update. */
-                lastStatusUpdatedTimestampUtc: components["parameters"]["CallbackLastStatusUpdatedTimestampUtc"];
-                /** @description IANA time-zone identifier from the API user's preference. */
-                timeZone: components["parameters"]["CallbackTimeZone"];
-                /** @description The request timestamp represented in the API user's preferred time zone. */
-                requestedTimestampInUserTimeZone: components["parameters"]["CallbackRequestedTimestampInUserTimeZone"];
-                /** @description The last-status timestamp represented in the API user's preferred time zone. */
-                lastStatusUpdatedTimestampInUserTimeZone: components["parameters"]["CallbackLastStatusUpdatedTimestampInUserTimeZone"];
-            };
-            header: {
-                /** @description Date header included as the final value in the callback signing string. */
-                Date: components["parameters"]["CallbackDate"];
-            };
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Response returned by the customer callback endpoint. */
-            default: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
         };
     };
     receiveDeliveryStatusUpdateByPost: {

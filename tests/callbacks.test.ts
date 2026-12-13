@@ -11,8 +11,7 @@ import {
 } from "../src/index.ts";
 
 // Signed the way the API signs a callback, with Ruby's OpenSSL::HMAC.hexdigest("sha256", secret,
-// [method, contentType, path, payload, date].join(",")), the query string built from the sorted
-// parameters with CGI.escape, and the body with to_json.
+// ["post", contentType, path, payload, date].join(",")), and the body built with to_json.
 const SECRET = "test-signing-secret";
 const DATE = "Sun, 06 Dec 2026 19:00:00 GMT";
 const PATH = "/hooks/sms-status";
@@ -37,10 +36,11 @@ const BODY = JSON.stringify(UPDATE);
 const QUERY =
   "clientRequestId=order+1001%2Bgift%2F%C3%BC&errorDescription=no+error&internalSmsOutDeliveryId=0193a7e2-6b1c-7c3d-9e8f-123456789abc&lastStatusUpdatedTimestamp=Sun%2C+06+Dec+2026+19%3A00%3A00+%2B0000&lastStatusUpdatedTimestampInUserTimeZone=2026-12-06T21%3A00%3A00%2B02%3A00&lastStatusUpdatedTimestampUtc=2026-12-06T19%3A00%3A00Z&mobileNumber=306900000001&requestTimestamp=2026-12-06T18%3A59%3A00Z&requestedTimestamp=Sun%2C+06+Dec+2026+18%3A59%3A00+%2B0000&requestedTimestampInUserTimeZone=2026-12-06T20%3A59%3A00%2B02%3A00&senderId=MyShop&smsServerRequestId=cc479845-0f15-4ae7-b645-6ef6489868c1&status=delivered&timeZone=Europe%2FAthens";
 const POST_SIGNATURE = "8ce1bdd6584880d2a099dab93379db20a53162df784bff424a636fed46518edf";
+// A GET, as the API signed it before it sent every callback as a POST.
 const GET_SIGNATURE = "b69fd5db4d53382c9ae8ef1d786e7c8aeed9747db49106be65d2ec77815c62b1";
-// The same POST to a callback URL without a path, https://shop.example.invalid: Ruby's
-// URI.parse(url).path, which the API signs, is "", while the request arrives at "/".
-const ROOT_POST_SIGNATURE = "553de8b2807970e9af0677ef6b131d78b79fc8091ed4d0d3799e08f4cbd37f69";
+// The same POST to a callback URL without a path, https://shop.example.invalid: the API signs "/",
+// the path that the request arrives at.
+const ROOT_POST_SIGNATURE = "857955ba27761d6b3089dc1ed22c338a0981ec986b4a6f951c5acc1712498a7f";
 
 const OPTIONS: VerifyDeliveryStatusCallbackOptions = {
   signingSecret: SECRET,
@@ -62,16 +62,15 @@ function postRequest(
   });
 }
 
-function getRequest(query = QUERY, headers: Record<string, string> = {}): Request {
-  return new Request(`https://shop.example.invalid${PATH}?${query}`, {
-    headers: { Date: DATE, [HEADER]: GET_SIGNATURE, ...headers },
+function getRequest(): Request {
+  return new Request(`https://shop.example.invalid${PATH}?${QUERY}`, {
+    headers: { Date: DATE, [HEADER]: GET_SIGNATURE },
   });
 }
 
 const POST_PARTS: CallbackSignatureParts = {
   signingSecret: SECRET,
   signature: POST_SIGNATURE,
-  method: "POST",
   contentType: "application/json",
   path: PATH,
   payload: BODY,
@@ -112,8 +111,19 @@ describe("verifyDeliveryStatusCallback", () => {
     expect(await verifyDeliveryStatusCallback(postRequest(), OPTIONS)).toEqual(UPDATE);
   });
 
-  it("accepts a signed GET and returns its decoded update", async () => {
-    expect(await verifyDeliveryStatusCallback(getRequest(), OPTIONS)).toEqual(UPDATE);
+  it("rejects a GET, even with a signature that covers it", async () => {
+    const error = await failure(verifyDeliveryStatusCallback(getRequest(), OPTIONS));
+
+    expect(error).toBeInstanceOf(RayoSmsSignatureError);
+    expect((error as Error).message).toBe("The callback is not a POST.");
+  });
+
+  it("rejects a PUT with the body and the signature of a POST", async () => {
+    const request = new Request(postRequest(), { method: "PUT" });
+
+    expect(await failure(verifyDeliveryStatusCallback(request, OPTIONS))).toBeInstanceOf(
+      RayoSmsSignatureError,
+    );
   });
 
   it("finds the signature header in any case, and takes an upper-case signature", async () => {
@@ -127,7 +137,7 @@ describe("verifyDeliveryStatusCallback", () => {
     ).toEqual(UPDATE);
   });
 
-  it("accepts a callback to a URL without a path, which the API signs with an empty path", async () => {
+  it("accepts a callback to a URL without a path, which the API signs with the path /", async () => {
     const request = postRequest({ path: "/", headers: { [HEADER]: ROOT_POST_SIGNATURE } });
 
     expect(await verifyDeliveryStatusCallback(request, OPTIONS)).toEqual(UPDATE);
@@ -136,8 +146,9 @@ describe("verifyDeliveryStatusCallback", () => {
     ).toBe(true);
   });
 
-  it("does not take an empty path for any path but the root", async () => {
-    const request = postRequest({ path: "/other", headers: { [HEADER]: ROOT_POST_SIGNATURE } });
+  it("rejects a signature of an empty path at the root", async () => {
+    const signature = await sign(["post", "application/json", "", BODY, DATE]);
+    const request = postRequest({ path: "/", headers: { [HEADER]: signature } });
 
     expect(await failure(verifyDeliveryStatusCallback(request, OPTIONS))).toBeInstanceOf(
       RayoSmsSignatureError,
@@ -157,7 +168,6 @@ describe("verifyDeliveryStatusCallback", () => {
     ["another Date", postRequest({ headers: { Date: "Sun, 06 Dec 2026 19:00:01 GMT" } }), {}],
     ["another content type", postRequest({ headers: { "Content-Type": "text/plain" } }), {}],
     ["a GET's signature on a POST", postRequest({ headers: { [HEADER]: GET_SIGNATURE } }), {}],
-    ["a changed query", getRequest(QUERY.replace("delivered", "failed")), {}],
     ["no signature", postRequest({ headers: { [HEADER]: "" } }), {}],
     ["no Date", postRequest({ headers: { Date: "" } }), {}],
     ["a signature that is not a hex digest", postRequest({ headers: { [HEADER]: "abc" } }), {}],
@@ -258,16 +268,15 @@ describe("the Date check", () => {
 });
 
 describe("verifyCallbackSignature", () => {
-  it("accepts the parts of a signed POST, in any case of the method", async () => {
+  it("accepts the parts of a signed callback", async () => {
     expect(await verifyCallbackSignature(POST_PARTS)).toBe(true);
-    expect(await verifyCallbackSignature({ ...POST_PARTS, method: "post" })).toBe(true);
   });
 
-  it("leaves a GET's content type out of the signature", async () => {
-    const parts = { ...POST_PARTS, method: "GET", payload: QUERY, signature: GET_SIGNATURE };
+  it("rejects the signature of a GET's query string", async () => {
+    const parts = { ...POST_PARTS, payload: QUERY, signature: GET_SIGNATURE };
 
-    expect(await verifyCallbackSignature(parts)).toBe(true);
-    expect(await verifyCallbackSignature({ ...parts, contentType: undefined })).toBe(true);
+    expect(await verifyCallbackSignature(parts)).toBe(false);
+    expect(await verifyCallbackSignature({ ...parts, contentType: undefined })).toBe(false);
   });
 
   it.each([
@@ -275,6 +284,7 @@ describe("verifyCallbackSignature", () => {
     ["a null signature", { signature: null }],
     ["no Date", { date: undefined }],
     ["a changed payload", { payload: `${BODY} ` }],
+    ["no content type", { contentType: undefined }],
   ])("returns false for %s", async (_case, parts) => {
     expect(await verifyCallbackSignature({ ...POST_PARTS, ...parts })).toBe(false);
   });
@@ -293,9 +303,8 @@ describe("verifyCallbackSignature", () => {
 });
 
 describe("parseDeliveryStatusCallback", () => {
-  it("reads a POST's JSON body and a GET's query string alike", () => {
-    expect(parseDeliveryStatusCallback(BODY, "POST")).toEqual(UPDATE);
-    expect(parseDeliveryStatusCallback(QUERY, "GET")).toEqual(UPDATE);
+  it("reads the JSON body", () => {
+    expect(parseDeliveryStatusCallback(BODY)).toEqual(UPDATE);
   });
 
   it("accepts an update without the optional fields", () => {
@@ -303,21 +312,18 @@ describe("parseDeliveryStatusCallback", () => {
     delete required.clientRequestId;
     delete required.errorDescription;
 
-    expect(parseDeliveryStatusCallback(JSON.stringify(required), "post")).toEqual(required);
+    expect(parseDeliveryStatusCallback(JSON.stringify(required))).toEqual(required);
   });
 
   it.each([
-    ["a body that is not JSON", "{", "POST"],
-    ["a JSON array", "[]", "POST"],
-    ["a value that is not a string", JSON.stringify({ ...UPDATE, senderId: 1 }), "POST"],
-    [
-      "no internalSmsOutDeliveryId",
-      JSON.stringify({ ...UPDATE, internalSmsOutDeliveryId: "" }),
-      "POST",
-    ],
-    ["an unknown status", JSON.stringify({ ...UPDATE, status: "paused" }), "POST"],
-    ["a query without a status", "internalSmsOutDeliveryId=abc", "GET"],
-  ])("rejects %s", (_case, payload, method) => {
-    expect(() => parseDeliveryStatusCallback(payload, method)).toThrow(RayoSmsInvalidArgumentError);
+    ["a body that is not JSON", "{"],
+    ["a JSON array", "[]"],
+    ["a value that is not a string", JSON.stringify({ ...UPDATE, senderId: 1 })],
+    ["no internalSmsOutDeliveryId", JSON.stringify({ ...UPDATE, internalSmsOutDeliveryId: "" })],
+    ["an unknown status", JSON.stringify({ ...UPDATE, status: "paused" })],
+    ["no status", JSON.stringify({ internalSmsOutDeliveryId: "abc" })],
+    ["a query string", QUERY],
+  ])("rejects %s", (_case, payload) => {
+    expect(() => parseDeliveryStatusCallback(payload)).toThrow(RayoSmsInvalidArgumentError);
   });
 });
