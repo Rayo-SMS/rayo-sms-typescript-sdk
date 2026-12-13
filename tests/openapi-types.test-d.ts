@@ -23,6 +23,7 @@ describe("generated OpenAPI types", () => {
     expectTypeOf<SendSmsRequest>().toHaveProperty("toMobileNumber");
     expectTypeOf<SendSmsRequest>().toHaveProperty("clientRequestId");
     expectTypeOf<SendSmsRequest>().toHaveProperty("simulateSendFlag");
+    expectTypeOf<SendSmsRequest["callbackId"]>().toEqualTypeOf<string | undefined>();
   });
 
   it("cover every endpoint the SDK will call", () => {

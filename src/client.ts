@@ -64,7 +64,7 @@ const RETRY_AFTER_LIMIT_MS = 60_000;
 /** The settings of a {@link RayoSmsClient}. */
 export interface RayoSmsClientOptions {
   /**
-   * Your API key, from **Actions → Settings** in the web application. It acts as your whole
+   * Your API key, from **Advanced → Settings** in the web application. It acts as your whole
    * account: keep it on the server, in an environment variable or a secret store.
    */
   apiKey: string;
@@ -178,7 +178,7 @@ export class RayoSmsClient {
    *   `smsRequestScheduleId` identifies the schedule of one sent later.
    * @throws {RayoSmsInvalidArgumentError} The request is incomplete or malformed; nothing was sent.
    * @throws {RayoSmsApiError} The API rejected the request, e.g. `401` for the API key or `422`
-   *   for an unknown sender id.
+   *   for an unknown sender id or `callbackId`.
    * @throws {RayoSmsConnectionError} No response arrived, or none in time ({@link RayoSmsTimeoutError}).
    */
   async sendSms(request: SendSmsRequest, options?: RequestOptions): Promise<SendSmsResult> {

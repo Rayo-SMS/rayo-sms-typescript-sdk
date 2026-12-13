@@ -22,8 +22,9 @@ export const DEFAULT_CALLBACK_MAX_AGE_SECONDS = 300;
 /** The signing secrets and checks that apply to every callback. */
 interface CallbackCheckOptions {
   /**
-   * The callback signing secret, from **Actions → Settings → Callbacks API** in the web
-   * application. While a secret is being replaced, give both the old and the new one.
+   * The signing secret of the callback that has this URL, from its page in
+   * **Advanced → Settings → Callbacks** in the web application: every callback has its own. While a
+   * secret is being replaced, give both the old and the new one.
    */
   signingSecret: string | readonly string[];
   /**

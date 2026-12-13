@@ -43,7 +43,8 @@ export interface SendSmsRequest {
   smsBody: string;
   /**
    * The recipients' mobile numbers in international format without `+` or `00`, such as
-   * `306900000001`: one number, several separated by `;` or `,`, or an array.
+   * `306900000001`: one number, several separated by `;` or `,`, or an array. The API also takes
+   * new lines and spaces as separators, but spaces only when the numbers have no spaces in them.
    */
   toMobileNumber?: string | readonly string[] | undefined;
   /** The name of one of your contact groups, several separated by `;`, or an array of names. */
@@ -53,8 +54,21 @@ export interface SendSmsRequest {
    * in delivery status callbacks and in status checks, so you can match them to your records.
    */
   clientRequestId?: string | undefined;
-  /** `true` to receive delivery status callbacks at the callback URL set in your account. */
+  /**
+   * `true` to receive delivery status callbacks, at the callback that `callbackId` chooses or else
+   * at your account's default one. The callback must be enabled in your account.
+   */
   callbackWhenProcessedFlag?: boolean | undefined;
+  /**
+   * The id of the callback that receives this request's delivery status callbacks, from
+   * **Advanced → Settings → Callbacks** in the web application. Leave it out to use your account's
+   * default callback. With a `schedule`, it applies to every SMS the schedule sends.
+   *
+   * It has an effect only when `callbackWhenProcessedFlag` is `true`. The API rejects an id that is
+   * not one of your callbacks with a `422`, and sends nothing. When the callback is disabled, the
+   * SMS is sent without callbacks: they don't go to the default callback instead.
+   */
+  callbackId?: string | undefined;
   /** `true` to go through every step except delivery: nothing is sent and no credits are used. */
   simulateSendFlag?: boolean | undefined;
   /** Send later, once or repeatedly, instead of now. */
@@ -92,6 +106,9 @@ export function toSendSmsBody(request: SendSmsRequest): ApiSendSmsRequest {
       request.callbackWhenProcessedFlag,
       "callbackWhenProcessedFlag",
     );
+  }
+  if (request.callbackId !== undefined) {
+    body.callbackId = toCallbackId(request.callbackId);
   }
   if (request.simulateSendFlag !== undefined) {
     body.simulateSendFlag = flag(request.simulateSendFlag, "simulateSendFlag");
@@ -151,6 +168,23 @@ function toApiSchedule(schedule: SmsSchedule): ApiSchedule {
     recurring.endsAt = endsAt;
   }
   return recurring;
+}
+
+/**
+ * Trims a callback id and rejects a blank one: the API would read it as the default callback, which
+ * may belong to another system.
+ */
+function toCallbackId(value: unknown): string {
+  if (typeof value !== "string") {
+    throw new RayoSmsInvalidArgumentError("The 'callbackId' field must be a string.");
+  }
+  const id = value.trim();
+  if (id === "") {
+    throw new RayoSmsInvalidArgumentError(
+      "The 'callbackId' field cannot be empty. Leave it out to use the default callback.",
+    );
+  }
+  return id;
 }
 
 function requiredText(value: unknown, field: string): string {

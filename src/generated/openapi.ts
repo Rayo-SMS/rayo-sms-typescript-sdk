@@ -37,12 +37,13 @@ export interface paths {
          *
          *     | Name | Type | Description | Example |
          *     | --- | --- | --- | --- |
-         *     | `toMobileNumber` | string | The mobile number this sms will be sent to. It can be a comma-separated or semi-colon separated list of mobile numbers. | `306972669766` or `306972669766;306972669764` |
+         *     | `toMobileNumber` | string | The mobile number this sms will be sent to. It can be a list of mobile numbers, separated with commas or semicolons (recommended), new lines or spaces. Use spaces as a separator only when the numbers themselves have no spaces in them. | `306972669766` or `306972669766;306972669764` |
          *     | `toGroup` | string | The name of the Group this sms will be sent to. Group is one of your groups registered in the application. You can specify multiple groups separated using `;` | `High Valued Customers;Promotion Customers` |
          *     | `fromLabel` | string | The sender identifier. One of the sender ids that you have registered in the application. | `BOXNOW` |
          *     | `smsBody` | string | The SMS content. | `Hello! You have just won 5 Euro Gift Card!` |
          *     | `clientRequestId` | string | The client request id that will be attached to the sms request. This is optional. It can be used for searching/reporting. It's a business-level value that makes sense to your own business. The application does not process it at all, other than for indexing the message. | `9543212` |
-         *     | `callbackWhenProcessedFlag` | boolean | Default `false`. When `true`, SMS server will call the callback api endpoint to report back the status of delivery. You must have set up a callback api in the application settings. | `true` |
+         *     | `callbackWhenProcessedFlag` | boolean | Default `false`. When `true`, SMS server will call your callback to report back the status of delivery. You must have an enabled callback in the application settings. | `true` |
+         *     | `callbackId` | string | Optional. The id of the callback that receives the status of delivery of this request, one of the callbacks in the application settings. Without it, the default callback is used. It has an effect only when `callbackWhenProcessedFlag` is `true`. | `019b17c4-7c52-7d3a-9f5e-2b6a1c8d4e70` |
          *     | `simulateSendFlag` | boolean | Default `false`. When `true`, the SMS will not actually be delivered. This can be used to test the integration without consuming credits. | `false` |
          *     | `schedule` | object | Optional one-off or recurring schedule. Omit it for immediate delivery. A one-off schedule has `type: one_off` and `startsAt`; a recurring schedule adds a calendar or interval expression, an IANA `timezone`, and optional `endsAt`. See **Scheduling** below. | `{"type":"recurring","expression":"cron(30 9 ? * MON-FRI *)","timezone":"Europe/Athens","startsAt":"2026-12-01T09:30:00+02:00"}` |
          *
@@ -689,7 +690,7 @@ export interface components {
         /** @description SMS request payload. */
         SendSmsRequest: {
             /**
-             * @description The mobile number this sms will be sent to. It can be a comma-separated or semi-colon separated list of mobile numbers.
+             * @description The mobile number this sms will be sent to. It can be a list of mobile numbers, separated with commas or semicolons (recommended), new lines or spaces. Use spaces as a separator only when the numbers themselves have no spaces in them.
              * @example 306972669766
              * @example 306972669766;306972669764
              */
@@ -715,10 +716,20 @@ export interface components {
              */
             clientRequestId?: string;
             /**
-             * @description Default `false`. When `true`, SMS server will call the callback api endpoint to report back the status of delivery. You must have set up a callback api in the application settings.
+             * @description Default `false`. When `true`, SMS server will call your callback to report back the status of delivery. You must have an enabled callback in the application settings.
              * @default false
              */
             callbackWhenProcessedFlag?: boolean;
+            /**
+             * Format: uuid
+             * @description The id of the callback that receives the status of delivery of this request. You find the ids of your callbacks in
+             *     `Actions -> Settings -> Callbacks`. Without it, the default callback is used.
+             *
+             *     It has an effect only when `callbackWhenProcessedFlag` is `true`. An id that is not one of your callbacks is
+             *     answered with a `422` and no SMS is sent. If the callback is disabled, the SMS is sent without callbacks.
+             * @example 019b17c4-7c52-7d3a-9f5e-2b6a1c8d4e70
+             */
+            callbackId?: string;
             /**
              * @description Default `false`. When `true`, the SMS will not actually be delivered. This can be used to test the integration without consuming credits.
              * @default false
