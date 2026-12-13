@@ -2,6 +2,8 @@ import { describe, expect, it } from "vitest";
 import { RayoSmsApiError, RayoSmsInvalidArgumentError, type SendSmsRequest } from "../src/index.ts";
 import { MOBILE_NUMBER, OTHER_MOBILE_NUMBER, clientWith, fakeFetch, json } from "./helpers.ts";
 
+const CALLBACK_ID = "019b17c4-7c52-7d3a-9f5e-2b6a1c8d4e70";
+
 const SENT = {
   result: {
     username: "user1",
@@ -47,6 +49,7 @@ describe("sendSms", () => {
       smsBody: "Your order has shipped.",
       clientRequestId: "order-1001",
       callbackWhenProcessedFlag: true,
+      callbackId: CALLBACK_ID,
       simulateSendFlag: true,
     });
 
@@ -57,6 +60,7 @@ describe("sendSms", () => {
       smsBody: "Your order has shipped.",
       clientRequestId: "order-1001",
       callbackWhenProcessedFlag: true,
+      callbackId: CALLBACK_ID,
       simulateSendFlag: true,
     });
   });
@@ -68,6 +72,7 @@ describe("sendSms", () => {
         toMobileNumber: MOBILE_NUMBER,
         smsBody: "Hi",
         clientRequestId: undefined,
+        callbackId: undefined,
         simulateSendFlag: undefined,
       }),
     ).toEqual({ fromLabel: "MyShop", toMobileNumber: MOBILE_NUMBER, smsBody: "Hi" });
@@ -91,6 +96,64 @@ describe("sendSms", () => {
     ).toMatchObject({
       toMobileNumber: `${MOBILE_NUMBER};${OTHER_MOBILE_NUMBER}`,
       toGroup: "VIP;Newsletter",
+    });
+  });
+
+  it("passes a string of numbers on as given, whatever separates them", async () => {
+    const toMobileNumber = `${MOBILE_NUMBER} ${OTHER_MOBILE_NUMBER}\n306900000003`;
+    expect(await sentBody({ fromLabel: "MyShop", toMobileNumber, smsBody: "Hi" })).toMatchObject({
+      toMobileNumber,
+    });
+  });
+
+  it("sends the chosen callback of a scheduled SMS, without the spaces around its id", async () => {
+    expect(
+      await sentBody(
+        {
+          fromLabel: "MyShop",
+          toMobileNumber: MOBILE_NUMBER,
+          smsBody: "Reminder",
+          callbackWhenProcessedFlag: true,
+          callbackId: ` ${CALLBACK_ID}\n`,
+          schedule: { type: "one_off", startsAt: "2026-12-31T09:30:00+02:00" },
+        },
+        SCHEDULED,
+      ),
+    ).toMatchObject({
+      callbackWhenProcessedFlag: true,
+      callbackId: CALLBACK_ID,
+      schedule: { type: "one_off", startsAt: "2026-12-31T09:30:00+02:00" },
+    });
+  });
+
+  it("passes on the API's 422 for a callbackId that is not one of the account's", async () => {
+    const body = {
+      result: {
+        ...SENT.result,
+        resultCode: "0",
+        resultDescription: "ERROR: callbackId is not the id of one of your callbacks",
+        smsServerRequestId: null,
+      },
+      error: "Callback is not found",
+    };
+    const { fetch, requests } = fakeFetch(() => json(422, body));
+    const error = await clientWith(fetch)
+      .sendSms({
+        fromLabel: "MyShop",
+        toMobileNumber: MOBILE_NUMBER,
+        smsBody: "Hi",
+        callbackWhenProcessedFlag: true,
+        callbackId: CALLBACK_ID,
+      })
+      .catch((caught: unknown) => caught);
+
+    expect(requests).toHaveLength(1);
+    expect(error).toBeInstanceOf(RayoSmsApiError);
+    expect(error).toMatchObject({
+      status: 422,
+      error: "Callback is not found",
+      resultCode: "0",
+      resultDescription: "ERROR: callbackId is not the id of one of your callbacks",
     });
   });
 
@@ -252,6 +315,16 @@ describe("sendSms", () => {
         "a blank clientRequestId",
         { fromLabel: "MyShop", toMobileNumber: MOBILE_NUMBER, smsBody: "Hi", clientRequestId: "" },
         "clientRequestId",
+      ],
+      [
+        "a blank callbackId",
+        { fromLabel: "MyShop", toMobileNumber: MOBILE_NUMBER, smsBody: "Hi", callbackId: " " },
+        "callbackId",
+      ],
+      [
+        "a callbackId that is not a string",
+        { fromLabel: "MyShop", toMobileNumber: MOBILE_NUMBER, smsBody: "Hi", callbackId: 42 },
+        "callbackId",
       ],
     ])("rejects %s", async (_case, request, field) => {
       const error = await rejection(request);

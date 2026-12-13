@@ -178,7 +178,7 @@ export class RayoSmsClient {
    *   `smsRequestScheduleId` identifies the schedule of one sent later.
    * @throws {RayoSmsInvalidArgumentError} The request is incomplete or malformed; nothing was sent.
    * @throws {RayoSmsApiError} The API rejected the request, e.g. `401` for the API key or `422`
-   *   for an unknown sender id.
+   *   for an unknown sender id or `callbackId`.
    * @throws {RayoSmsConnectionError} No response arrived, or none in time ({@link RayoSmsTimeoutError}).
    */
   async sendSms(request: SendSmsRequest, options?: RequestOptions): Promise<SendSmsResult> {

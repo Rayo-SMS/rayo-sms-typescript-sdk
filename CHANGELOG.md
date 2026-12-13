@@ -8,6 +8,22 @@ is tagged in git (e.g. `v1.0.0`).
 
 ## [Unreleased]
 
+An account can now have several delivery status callbacks, each with its own id, URL and signing secret.
+
+### Added
+
+- Choose the callback that receives an SMS's delivery status with `callbackId` in `sendSms()`, for an SMS sent now or
+  scheduled. Without it, the account's default callback is used, as before. It needs `callbackWhenProcessedFlag: true`.
+  The API rejects an id that is not one of the account's callbacks with a `422`, and the SDK rejects a blank one with
+  `RayoSmsInvalidArgumentError`.
+
+### Changed
+
+- The API now also takes spaces as separators in `toMobileNumber`, when the numbers have no spaces in them: a string
+  such as `"306900000001 306900000002"`, which sent nothing until now, sends to both numbers and uses credits for both.
+  Numbers without spaces, in an array or separated by `;` or `,`, work as before. Only the API and the documentation
+  changed, not the SDK's code.
+
 ## [0.2.0] - 2026-12-13
 
 The API now sends every delivery status callback as a `POST` with a JSON body, so the SDK no longer

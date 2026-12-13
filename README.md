@@ -79,16 +79,17 @@ const result = await client.sendSms({
 });
 ```
 
-| Field                       | Description                                                                                                     |
-| --------------------------- | --------------------------------------------------------------------------------------------------------------- |
-| `fromLabel`                 | Required. One of the sender ids registered in your account.                                                     |
-| `smsBody`                   | Required. The message text, sent exactly as given.                                                              |
-| `toMobileNumber`            | Mobile numbers in international format, without `+` or `00`: one, several separated by `;` or `,`, or an array. |
-| `toGroup`                   | Names of your contact groups: one, several separated by `;`, or an array. Give it, `toMobileNumber`, or both.   |
-| `clientRequestId`           | Your own reference, such as an order id. The API returns it in responses, callbacks and status checks.          |
-| `callbackWhenProcessedFlag` | `true` to receive delivery status callbacks at the callback URL set in your account.                            |
-| `simulateSendFlag`          | `true` to test: nothing is delivered and no credits are used.                                                   |
-| `schedule`                  | Send later, once or repeatedly: see below.                                                                      |
+| Field                       | Description                                                                                                                                                                                                                     |
+| --------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `fromLabel`                 | Required. One of the sender ids registered in your account.                                                                                                                                                                     |
+| `smsBody`                   | Required. The message text, sent exactly as given.                                                                                                                                                                              |
+| `toMobileNumber`            | Mobile numbers in international format, without `+` or `00`: one, several separated by `;` or `,`, or an array. The API also takes new lines and spaces as separators, but spaces only when the numbers have no spaces in them. |
+| `toGroup`                   | Names of your contact groups: one, several separated by `;`, or an array. Give it, `toMobileNumber`, or both.                                                                                                                   |
+| `clientRequestId`           | Your own reference, such as an order id. The API returns it in responses, callbacks and status checks.                                                                                                                          |
+| `callbackWhenProcessedFlag` | `true` to receive delivery status callbacks. You need an enabled callback in your account.                                                                                                                                      |
+| `callbackId`                | The id of the callback that receives them, when it is not your account's default one: see [Choosing a callback](#choosing-a-callback).                                                                                          |
+| `simulateSendFlag`          | `true` to test: nothing is delivered and no credits are used.                                                                                                                                                                   |
+| `schedule`                  | Send later, once or repeatedly: see below.                                                                                                                                                                                      |
 
 `sendSms()` returns the API's result:
 
@@ -201,7 +202,7 @@ for (const { mobileNumber, status } of statuses) {
   sent to the recipients recently.
 
 To be told about status changes instead of asking, set `callbackWhenProcessedFlag` when sending and
-receive the delivery status callbacks at your account's callback URL: see
+receive the delivery status callbacks at a callback URL of your account: see
 [Receiving delivery status callbacks](#receiving-delivery-status-callbacks).
 
 ## Checking the balance (`GET /v1/balance_in_credits`)
@@ -272,18 +273,45 @@ for await (const sale of client.smsCreditSales({ dateFrom: new Date("2026-01-01T
 
 ## Receiving delivery status callbacks
 
-When you send an SMS with `callbackWhenProcessedFlag: true`, the API calls the callback URL set in
-**Actions → Settings → Callbacks API** each time the SMS's delivery status changes. Every call is a
-`POST` with a JSON body, signed with your account's signing secret, from the same page. Check the
-signature before you trust the update: anyone can call your URL.
+Add a callback, with the URL of your endpoint, in **Actions → Settings → Callbacks**. When you send
+an SMS with `callbackWhenProcessedFlag: true`, the API calls that URL each time the SMS's delivery
+status changes. Every call is a `POST` with a JSON body, signed with the callback's signing secret.
+Check the signature before you trust the update: anyone can call your URL.
 
 The callback URL must be an `http://` or `https://` address that is reachable from the internet. The
 API sends nothing to private or internal addresses, such as `localhost`, and doesn't follow
 redirects, so give the final address of your endpoint.
 
+### Choosing a callback
+
+Your account can have several callbacks, for example one for each of your systems. Each has its own
+id, URL and signing secret, and one of them is the default: it receives the updates of every SMS that
+doesn't choose another. To choose one, give its id, from the same page, as `callbackId`:
+
+```ts
+await client.sendSms({
+  fromLabel: "MYBRAND",
+  toMobileNumber: "306900000001",
+  smsBody: "Your order has shipped.",
+  callbackWhenProcessedFlag: true, // without it, callbackId has no effect
+  callbackId: process.env.SMS_CALLBACK_ID,
+});
+```
+
+- With a `schedule`, the choice applies to every SMS the schedule sends.
+- An id that is not one of your callbacks is a `RayoSmsApiError` with `status` `422`, and no SMS is
+  sent. The SDK rejects a blank id before sending anything.
+- Leave `callbackId` out to use the default callback. `undefined` means the same, so check that the
+  setting you read the id from is there.
+- When the chosen callback is disabled, or deleted after you sent the request, the SMS is still sent
+  but nobody receives its updates: they don't go to the default callback instead.
+
+### Checking the signature
+
 You need:
 
-- **The signing secret.** Keep it on the server, like the API key.
+- **The signing secret** of the callback, from its page in **Actions → Settings → Callbacks**. Keep it
+  on the server, like the API key.
 - **The name of the signature header**, `X-...-Signature`. It depends on your brand: your brand's API
   documentation gives it, under the delivery status callback.
 
