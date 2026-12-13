@@ -316,20 +316,26 @@ describe("sendSms", () => {
         { fromLabel: "MyShop", toMobileNumber: MOBILE_NUMBER, smsBody: "Hi", clientRequestId: "" },
         "clientRequestId",
       ],
-      [
-        "a blank callbackId",
-        { fromLabel: "MyShop", toMobileNumber: MOBILE_NUMBER, smsBody: "Hi", callbackId: " " },
-        "callbackId",
-      ],
-      [
-        "a callbackId that is not a string",
-        { fromLabel: "MyShop", toMobileNumber: MOBILE_NUMBER, smsBody: "Hi", callbackId: 42 },
-        "callbackId",
-      ],
     ])("rejects %s", async (_case, request, field) => {
       const error = await rejection(request);
       expect(error).toBeInstanceOf(RayoSmsInvalidArgumentError);
       expect(String(error)).toContain(field);
+    });
+
+    it.each([
+      ["", "The 'callbackId' field cannot be empty. Leave it out to use the default callback."],
+      [" \n", "The 'callbackId' field cannot be empty. Leave it out to use the default callback."],
+      [42, "The 'callbackId' field must be a string."],
+      [null, "The 'callbackId' field must be a string."],
+    ])("rejects the callbackId %j and says why", async (callbackId, message) => {
+      const error = await rejection({
+        fromLabel: "MyShop",
+        toMobileNumber: MOBILE_NUMBER,
+        smsBody: "Hi",
+        callbackId,
+      });
+      expect(error).toBeInstanceOf(RayoSmsInvalidArgumentError);
+      expect(error).toHaveProperty("message", message);
     });
 
     it("rejects a missing request", async () => {

@@ -108,8 +108,7 @@ export function toSendSmsBody(request: SendSmsRequest): ApiSendSmsRequest {
     );
   }
   if (request.callbackId !== undefined) {
-    // The API reads a blank id as the default callback, which may belong to another system.
-    body.callbackId = requiredText(request.callbackId, "callbackId").trim();
+    body.callbackId = toCallbackId(request.callbackId);
   }
   if (request.simulateSendFlag !== undefined) {
     body.simulateSendFlag = flag(request.simulateSendFlag, "simulateSendFlag");
@@ -169,6 +168,23 @@ function toApiSchedule(schedule: SmsSchedule): ApiSchedule {
     recurring.endsAt = endsAt;
   }
   return recurring;
+}
+
+/**
+ * Trims a callback id and rejects a blank one: the API would read it as the default callback, which
+ * may belong to another system.
+ */
+function toCallbackId(value: unknown): string {
+  if (typeof value !== "string") {
+    throw new RayoSmsInvalidArgumentError("The 'callbackId' field must be a string.");
+  }
+  const id = value.trim();
+  if (id === "") {
+    throw new RayoSmsInvalidArgumentError(
+      "The 'callbackId' field cannot be empty. Leave it out to use the default callback.",
+    );
+  }
+  return id;
 }
 
 function requiredText(value: unknown, field: string): string {
