@@ -61,7 +61,7 @@ export interface SendSmsRequest {
   callbackWhenProcessedFlag?: boolean | undefined;
   /**
    * The id of the callback that receives this request's delivery status callbacks, from
-   * **Actions → Settings → Callbacks** in the web application. Leave it out to use your account's
+   * **Advanced → Settings → Callbacks** in the web application. Leave it out to use your account's
    * default callback. With a `schedule`, it applies to every SMS the schedule sends.
    *
    * It has an effect only when `callbackWhenProcessedFlag` is `true`. The API rejects an id that is

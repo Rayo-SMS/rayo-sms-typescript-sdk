@@ -64,7 +64,7 @@ const RETRY_AFTER_LIMIT_MS = 60_000;
 /** The settings of a {@link RayoSmsClient}. */
 export interface RayoSmsClientOptions {
   /**
-   * Your API key, from **Actions → Settings** in the web application. It acts as your whole
+   * Your API key, from **Advanced → Settings** in the web application. It acts as your whole
    * account: keep it on the server, in an environment variable or a secret store.
    */
   apiKey: string;

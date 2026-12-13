@@ -36,7 +36,7 @@ to the commit they were built from.
 
 ## Quick start
 
-Create a client with your API key (from **Actions → Settings** in the web application) and the API
+Create a client with your API key (from **Advanced → Settings** in the web application) and the API
 base URL. Create it once and reuse it.
 
 ```ts
@@ -273,7 +273,7 @@ for await (const sale of client.smsCreditSales({ dateFrom: new Date("2026-01-01T
 
 ## Receiving delivery status callbacks
 
-Add a callback, with the URL of your endpoint, in **Actions → Settings → Callbacks**. When you send
+Add a callback, with the URL of your endpoint, in **Advanced → Settings → Callbacks**. When you send
 an SMS with `callbackWhenProcessedFlag: true`, the API calls that URL each time the SMS's delivery
 status changes. Every call is a `POST` with a JSON body, signed with the callback's signing secret.
 Check the signature before you trust the update: anyone can call your URL.
@@ -310,7 +310,7 @@ await client.sendSms({
 
 You need:
 
-- **The signing secret** of the callback, from its page in **Actions → Settings → Callbacks**. Keep it
+- **The signing secret** of the callback, from its page in **Advanced → Settings → Callbacks**. Keep it
   on the server, like the API key.
 - **The name of the signature header**, `X-...-Signature`. It depends on your brand: your brand's API
   documentation gives it, under the delivery status callback.
