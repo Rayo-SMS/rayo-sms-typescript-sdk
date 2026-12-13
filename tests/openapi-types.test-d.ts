@@ -11,6 +11,7 @@ import type {
   SmsDeliveryStatus,
   components,
   paths,
+  webhooks,
 } from "../src/index.ts";
 
 type SendSmsRequest = components["schemas"]["SendSmsRequest"];
@@ -63,6 +64,11 @@ describe("generated OpenAPI types", () => {
       ScheduleStateChangeResult["smsRequestScheduleState"]
     >().toEqualTypeOf<ScheduleState>();
     expectTypeOf<ScheduleState>().toEqualTypeOf<"active" | "disabled" | "expired">();
+  });
+
+  it("describe the delivery status callback as a POST only", () => {
+    expectTypeOf<webhooks["deliveryStatusUpdate"]>().toHaveProperty("post");
+    expectTypeOf<webhooks["deliveryStatusUpdate"]["get"]>().toEqualTypeOf<undefined>();
   });
 
   it("describe the delivery status callback, with its optional ids", () => {

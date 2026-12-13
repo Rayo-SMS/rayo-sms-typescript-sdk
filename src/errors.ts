@@ -70,7 +70,8 @@ export class RayoSmsTimeoutError extends RayoSmsConnectionError {
 
 /**
  * A delivery status callback failed its check: the signature header or the `Date` header is
- * missing, the signature does not match any signing secret, or the `Date` is too far from now.
+ * missing, the signature does not match any signing secret, the `Date` is too far from now, or the
+ * request is not a `POST`.
  * Answer such a request with `401` and ignore its payload.
  */
 export class RayoSmsSignatureError extends RayoSmsError {

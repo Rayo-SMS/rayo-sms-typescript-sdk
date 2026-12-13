@@ -37,13 +37,14 @@ interface CallbackCheckOptions {
 export interface CallbackSignatureParts extends CallbackCheckOptions {
   /** The value of the request's signature header. */
   signature: string | null | undefined;
-  /** The request's method, `GET` or `POST`, in any case. */
-  method: string;
-  /** The request's `Content-Type` header. Only a `POST` signs it. */
+  /** The request's `Content-Type` header. */
   contentType?: string | null | undefined;
-  /** The request's path, without the query string, as it appears in your callback URL. */
+  /**
+   * The request's path, without the query string, as it appears in your callback URL. When the URL
+   * has no path, give `/` or an empty string: both are checked as `/`, which the API signs.
+   */
   path: string;
-  /** The raw body of a `POST`, or the raw query string of a `GET`, without the `?`. */
+  /** The request's raw body. */
   payload: string;
   /** The request's `Date` header. */
   date: string | null | undefined;
@@ -59,7 +60,8 @@ export interface VerifyDeliveryStatusCallbackOptions extends CallbackCheckOption
 }
 
 /**
- * Checks that a delivery status callback comes from the API, and returns its payload. Use it in a
+ * Checks that a delivery status callback comes from the API, and returns its payload. Every
+ * callback is a `POST` with a JSON body, so a request with another method is rejected. Use it in a
  * handler that receives a web-standard `Request`, such as a Next.js route handler, Hono, Deno, Bun
  * or Cloudflare Workers.
  *
@@ -82,7 +84,8 @@ export interface VerifyDeliveryStatusCallbackOptions extends CallbackCheckOption
  * It reads the request's body. The path it checks is the one in `request.url`: when a proxy
  * rewrites the path, use {@link verifyCallbackSignature} with the path of your callback URL.
  *
- * @throws {RayoSmsSignatureError} The signature or the `Date` header is missing or wrong.
+ * @throws {RayoSmsSignatureError} The signature or the `Date` header is missing or wrong, or the
+ *   request is not a `POST`.
  * @throws {RayoSmsInvalidArgumentError} The options are malformed, or the signed payload is not a
  *   delivery status update.
  */
@@ -107,41 +110,38 @@ export async function verifyDeliveryStatusCallback(
   // Checked before the body is read, so that a configuration error leaves the request readable.
   toSigningSecrets(options.signingSecret);
   toMaxAgeMs(options.maxAgeSeconds);
-  const url = new URL(request.url);
-  const isPost = request.method.toUpperCase() === "POST";
-  const payload = isPost ? await request.text() : url.search.slice(1);
+  if (request.method !== "POST") throw new RayoSmsSignatureError("The callback is not a POST.");
+  const payload = await request.text();
   const failure = await signatureFailure({
     signingSecret: options.signingSecret,
     maxAgeSeconds: options.maxAgeSeconds,
     signature: request.headers.get(signatureHeader.trim()),
-    method: request.method,
     contentType: request.headers.get("Content-Type"),
-    path: url.pathname,
+    path: new URL(request.url).pathname,
     payload,
     date: request.headers.get("Date"),
   });
   if (failure !== undefined) throw new RayoSmsSignatureError(failure);
-  return parseDeliveryStatusCallback(payload, request.method);
+  return parseDeliveryStatusCallback(payload);
 }
 
 /**
  * Checks the signature of a callback from its parts, for frameworks that do not give you a
- * web-standard `Request`, such as Express. The payload must be the raw body or query string, as it
- * arrived: a parsed and serialized again JSON body no longer matches its signature.
+ * web-standard `Request`, such as Express. The payload must be the raw body, as it arrived: a JSON
+ * body parsed and serialized again may no longer match its signature.
  *
  * ```ts
  * app.post("/sms/callback", express.raw({ type: "application/json" }), async (req, res) => {
  *   const valid = await verifyCallbackSignature({
  *     signingSecret: process.env.SMS_CALLBACK_SIGNING_SECRET,
  *     signature: req.get("X-...-Signature"),
- *     method: req.method,
  *     contentType: req.get("Content-Type"),
  *     path: new URL(req.originalUrl, "http://localhost").pathname,
  *     payload: req.body.toString("utf8"),
  *     date: req.get("Date"),
  *   });
  *   if (!valid) return res.sendStatus(401);
- *   const update = parseDeliveryStatusCallback(req.body.toString("utf8"), req.method);
+ *   const update = parseDeliveryStatusCallback(req.body.toString("utf8"));
  *   // ...
  * });
  * ```
@@ -154,28 +154,21 @@ export async function verifyCallbackSignature(parts: CallbackSignatureParts): Pr
 }
 
 /**
- * Reads a delivery status update from a callback's payload: the JSON body of a `POST`, or the
- * query string of a `GET`. Check its signature first, with {@link verifyCallbackSignature}.
+ * Reads a delivery status update from a callback's payload, its raw JSON body. Check its signature
+ * first, with {@link verifyCallbackSignature}.
  *
  * @throws {RayoSmsInvalidArgumentError} The payload is not a delivery status update: it has no
  *   `internalSmsOutDeliveryId`, an unknown `status`, or a value that is not a string.
  */
-export function parseDeliveryStatusCallback(
-  payload: string,
-  method: string,
-): DeliveryStatusCallback {
-  if (typeof payload !== "string" || typeof method !== "string") {
-    throw new RayoSmsInvalidArgumentError("The payload and the method must be strings.");
+export function parseDeliveryStatusCallback(payload: string): DeliveryStatusCallback {
+  if (typeof payload !== "string") {
+    throw new RayoSmsInvalidArgumentError("The payload must be a string.");
   }
   let data: unknown;
-  if (method.toUpperCase() === "POST") {
-    try {
-      data = JSON.parse(payload) as unknown;
-    } catch {
-      throw new RayoSmsInvalidArgumentError("The callback's body is not JSON.");
-    }
-  } else {
-    data = Object.fromEntries(new URLSearchParams(payload));
+  try {
+    data = JSON.parse(payload) as unknown;
+  } catch {
+    throw new RayoSmsInvalidArgumentError("The callback's body is not JSON.");
   }
 
   if (!isRecord(data) || !Object.values(data).every((value) => typeof value === "string")) {
@@ -203,8 +196,8 @@ async function signatureFailure(parts: CallbackSignatureParts): Promise<string |
   }
   const secrets = toSigningSecrets(parts.signingSecret);
   const maxAgeMs = toMaxAgeMs(parts.maxAgeSeconds);
-  const { signature, method, contentType, path, payload, date } = parts;
-  for (const [name, value] of Object.entries({ method, path, payload })) {
+  const { signature, contentType, path, payload, date } = parts;
+  for (const [name, value] of Object.entries({ path, payload })) {
     if (typeof value !== "string") {
       throw new RayoSmsInvalidArgumentError(`The '${name}' part must be a string.`);
     }
@@ -223,21 +216,12 @@ async function signatureFailure(parts: CallbackSignatureParts): Promise<string |
   const signatureBytes = fromHex(signature.trim());
   if (signatureBytes === undefined) return "The callback's signature is not a SHA-256 hex digest.";
 
-  const isPost = method.toUpperCase() === "POST";
-  // For a callback URL without a path (https://host), the API signs the path "", while the request
-  // arrives at "/".
-  for (const signedPath of path === "/" ? ["/", ""] : [path]) {
-    const signed = [
-      method.toLowerCase(),
-      isPost ? (contentType ?? "") : "",
-      signedPath,
-      payload,
-      date,
-    ].join(",");
-    const data = new TextEncoder().encode(signed);
-    for (const secret of secrets) {
-      if (await verifyHmac(secret, signatureBytes, data)) return undefined;
-    }
+  // Some URL parsers give "" for a callback URL without a path, for which the API signs "/".
+  const signedPath = path === "" ? "/" : path;
+  const signed = ["post", contentType ?? "", signedPath, payload, date].join(",");
+  const data = new TextEncoder().encode(signed);
+  for (const secret of secrets) {
+    if (await verifyHmac(secret, signatureBytes, data)) return undefined;
   }
   return "The callback's signature does not match the signing secret.";
 }

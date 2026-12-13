@@ -8,6 +8,26 @@ is tagged in git (e.g. `v1.0.0`).
 
 ## [Unreleased]
 
+The API now sends every delivery status callback as a `POST` with a JSON body, so the SDK no longer
+supports `GET` callbacks.
+
+### Changed
+
+- **Breaking:** `parseDeliveryStatusCallback()` takes only the payload, and `CallbackSignatureParts` (the parts you
+  give `verifyCallbackSignature()`) has no `method` any more. Remove both from your code: TypeScript reports them as
+  errors, while JavaScript ignores them.
+- `verifyDeliveryStatusCallback()` rejects a request that is not a `POST` with `RayoSmsSignatureError`.
+- For a callback URL without a path, such as `https://<your-host>`, the signature is checked with the path `/`, which
+  the API now signs, and no longer with an empty path too. `verifyCallbackSignature()` reads an empty `path` as `/`.
+
+### Removed
+
+- **Breaking:** support for `GET` callbacks in `verifyDeliveryStatusCallback()`, `verifyCallbackSignature()` and
+  `parseDeliveryStatusCallback()`.
+- **Breaking:** the generated types of the `GET` callback: `operations["receiveDeliveryStatusUpdateByGet"]`, the `get`
+  of `webhooks["deliveryStatusUpdate"]`, and the `Callback...` entries of `components["parameters"]` that described its
+  query string.
+
 ## [0.1.0] - 2026-12-07
 
 The first release: the whole public API of the SMS Gateway.

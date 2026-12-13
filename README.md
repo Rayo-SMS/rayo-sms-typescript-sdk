@@ -273,9 +273,13 @@ for await (const sale of client.smsCreditSales({ dateFrom: new Date("2026-01-01T
 ## Receiving delivery status callbacks
 
 When you send an SMS with `callbackWhenProcessedFlag: true`, the API calls the callback URL set in
-**Actions → Settings → Callbacks API** each time the SMS's delivery status changes, with a `GET` or a
-`POST` as you chose there. Each call is signed with your account's signing secret, from the same
-page. Check the signature before you trust the update: anyone can call your URL.
+**Actions → Settings → Callbacks API** each time the SMS's delivery status changes. Every call is a
+`POST` with a JSON body, signed with your account's signing secret, from the same page. Check the
+signature before you trust the update: anyone can call your URL.
+
+The callback URL must be an `http://` or `https://` address that is reachable from the internet. The
+API sends nothing to private or internal addresses, such as `localhost`, and doesn't follow
+redirects, so give the final address of your endpoint.
 
 You need:
 
@@ -320,25 +324,22 @@ app.post("/sms/callback", express.raw({ type: "application/json" }), async (req,
   const valid = await verifyCallbackSignature({
     signingSecret: process.env.SMS_CALLBACK_SIGNING_SECRET,
     signature: req.get("X-...-Signature"),
-    method: req.method,
     contentType: req.get("Content-Type"),
     path: new URL(req.originalUrl, "http://localhost").pathname,
-    payload: body, // for a GET: the raw query string, without the "?"
+    payload: body,
     date: req.get("Date"),
   });
   if (!valid) return res.sendStatus(401);
 
-  const update = parseDeliveryStatusCallback(body, req.method);
+  const update = parseDeliveryStatusCallback(body);
   // ...
   res.sendStatus(204);
 });
 ```
 
 - **The path** is the one in your callback URL. If a proxy or a mount point changes it before your
-  handler, pass the callback URL's path to `verifyCallbackSignature()`.
-- **No query string in a `GET` callback URL.** The API adds its parameters after a second `?` and
-  signs only its own, so a `GET` callback to a URL such as `https://<your-host>/sms?token=abc` never
-  verifies. Put such a token in the path instead, or choose `POST`.
+  handler, pass the callback URL's path to `verifyCallbackSignature()`. When the URL has no path, an
+  empty path is checked as `/`, which the API signs.
 - **Replays.** A callback is rejected when its `Date` header is more than 5 minutes from your
   server's clock, before or after, so a recorded callback cannot be sent again later. Keep the clock
   in sync, set `maxAgeSeconds` to allow more, or set it to `null` to turn the check off.
