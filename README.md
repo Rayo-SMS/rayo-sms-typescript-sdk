@@ -371,15 +371,32 @@ app.post("/sms/callback", express.raw({ type: "application/json" }), async (req,
 - **Replays.** A callback is rejected when its `Date` header is more than 5 minutes from your
   server's clock, before or after, so a recorded callback cannot be sent again later. Keep the clock
   in sync, set `maxAgeSeconds` to allow more, or set it to `null` to turn the check off.
-- **Changing the signing secret.** When you replace the secret in the web application, the API signs
-  with the old one until it expires. Give both while that lasts:
-  `signingSecret: [newSecret, oldSecret]`.
+- **Changing the signing secret** needs a second callback if you don't want to reject any updates: see
+  [below](#changing-a-signing-secret).
 - An update can arrive more than once, and updates can arrive out of order: compare
   `lastStatusUpdatedTimestampUtc` before you overwrite a newer status with an older one.
 - **A signed update the SDK cannot read**, such as one with a `status` newer than your SDK version,
   throws a `RayoSmsInvalidArgumentError` after the signature passed. Answer it with a `2xx` and log
   it, then upgrade the SDK: an error answer makes the API send the same update again until it gives
   up. Malformed options throw the same error, so log it where you will see it.
+
+### Changing a signing secret
+
+A callback has one signing secret at a time. When you replace it in the web application, the API
+creates the new secret only when the old one expires, so you can't give it to your endpoint earlier.
+The endpoint rejects every update from that moment until you deploy the new secret.
+
+To change it without rejecting updates, use a second callback:
+
+1. In **Advanced → Settings → Callbacks**, add a callback with the same URL. It gets its own signing
+   secret.
+2. Deploy your endpoint with both secrets: `signingSecret: [newSecret, oldSecret]`. An update is
+   valid when its signature matches either of them.
+3. Move to the new callback: make it the default one in the web application or, if you send a
+   `callbackId`, send the new callback's id.
+4. When you expect no more updates for the old callback, delete it and remove its secret from your
+   endpoint. If a schedule chose the old callback with `callbackId`, keep both until the schedule
+   ends.
 
 ## Errors
 
