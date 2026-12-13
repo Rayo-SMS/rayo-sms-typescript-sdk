@@ -8,6 +8,8 @@ is tagged in git (e.g. `v1.0.0`).
 
 ## [Unreleased]
 
+## [0.2.0] - 2026-12-13
+
 The API now sends every delivery status callback as a `POST` with a JSON body, so the SDK no longer
 supports `GET` callbacks.
 
@@ -69,5 +71,6 @@ The first release: the whole public API of the SMS Gateway.
 - The API's request, response and delivery status callback types, generated from its OpenAPI spec and exported as
   `paths`, `operations`, `components` and `webhooks`.
 
-[Unreleased]: https://github.com/Rayo-SMS/rayo-sms-typescript-sdk/compare/v0.1.0...HEAD
+[Unreleased]: https://github.com/Rayo-SMS/rayo-sms-typescript-sdk/compare/v0.2.0...HEAD
+[0.2.0]: https://github.com/Rayo-SMS/rayo-sms-typescript-sdk/compare/v0.1.0...v0.2.0
 [0.1.0]: https://github.com/Rayo-SMS/rayo-sms-typescript-sdk/releases/tag/v0.1.0
