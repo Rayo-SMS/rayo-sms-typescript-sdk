@@ -294,7 +294,7 @@ await client.sendSms({
   toMobileNumber: "306900000001",
   smsBody: "Your order has shipped.",
   callbackWhenProcessedFlag: true, // without it, callbackId has no effect
-  callbackId: process.env.SMS_CALLBACK_ID,
+  callbackId: "019b17c4-7c52-7d3a-9f5e-2b6a1c8d4e70",
 });
 ```
 
