@@ -23,8 +23,9 @@ export const DEFAULT_CALLBACK_MAX_AGE_SECONDS = 300;
 interface CallbackCheckOptions {
   /**
    * The signing secret of the callback that has this URL, from its page in
-   * **Advanced → Settings → Callbacks** in the web application: every callback has its own. While a
-   * secret is being replaced, give both the old and the new one.
+   * **Advanced → Settings → Callbacks** in the web application: every callback has its own. Give an
+   * array to accept the secrets of two callbacks with the same URL, for example while you move from
+   * one to the other to change the secret.
    */
   signingSecret: string | readonly string[];
   /**

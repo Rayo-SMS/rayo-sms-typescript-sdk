@@ -8,6 +8,14 @@ is tagged in git (e.g. `v1.0.0`).
 
 ## [Unreleased]
 
+### Fixed
+
+- The README and the description of `signingSecret` said to give your endpoint the new signing secret before the old one
+  expires. That is not possible, because the API creates the new one only at that moment. The README now explains how to
+  change a secret without rejecting updates, with a second callback. The SDK's code has not changed.
+- The descriptions in the generated types name the web application's "Advanced" menu. They said "Actions", which doesn't
+  exist.
+
 ## [0.3.0] - 2026-12-13
 
 An account can now have several delivery status callbacks, each with its own id, URL and signing secret.

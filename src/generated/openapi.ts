@@ -723,7 +723,7 @@ export interface components {
             /**
              * Format: uuid
              * @description The id of the callback that receives the status of delivery of this request. You find the ids of your callbacks in
-             *     `Actions -> Settings -> Callbacks`. Without it, the default callback is used.
+             *     `Advanced -> Settings -> Callbacks`. Without it, the default callback is used.
              *
              *     It has an effect only when `callbackWhenProcessedFlag` is `true`. An id that is not one of your callbacks is
              *     answered with a `422` and no SMS is sent. If the callback is disabled, the SMS is sent without callbacks.
