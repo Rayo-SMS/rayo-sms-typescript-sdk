@@ -178,7 +178,8 @@ export class RayoSmsClient {
    *   `smsRequestScheduleId` identifies the schedule of one sent later.
    * @throws {RayoSmsInvalidArgumentError} The request is incomplete or malformed; nothing was sent.
    * @throws {RayoSmsApiError} The API rejected the request, e.g. `401` for the API key or `422`
-   *   for an unknown sender id or `callbackId`.
+   *   for an unknown group or `callbackId`, a text that is too long, or a sender id that is unknown,
+   *   not active or not confirmed. After a `422`, nothing was sent or scheduled.
    * @throws {RayoSmsConnectionError} No response arrived, or none in time ({@link RayoSmsTimeoutError}).
    */
   async sendSms(request: SendSmsRequest, options?: RequestOptions): Promise<SendSmsResult> {
@@ -423,8 +424,8 @@ export class RayoSmsClient {
    *
    * @throws {RayoSmsInvalidArgumentError} The id is empty; nothing was sent.
    * @throws {RayoSmsApiError} `404` when your account has no such schedule, `422` when it is not
-   *   `disabled`, is a one-off schedule past its time, or your company details are not confirmed,
-   *   `5xx` for a temporary failure.
+   *   `disabled`, is a one-off schedule past its time, its sender id is not active or not confirmed,
+   *   or your company details are not confirmed, `5xx` for a temporary failure.
    * @throws {RayoSmsConnectionError} No response arrived, so the schedule may or may not be enabled.
    */
   async enableSchedule(id: string, options?: RequestOptions): Promise<ScheduleStateChangeResult> {
