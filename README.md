@@ -91,10 +91,19 @@ const result = await client.sendSms({
 | `simulateSendFlag`          | `true` to test: nothing is delivered and no credits are used.                                                                                                                                                                   |
 | `schedule`                  | Send later, once or repeatedly: see below.                                                                                                                                                                                      |
 
-The API answers a request that breaks one of these rules with a `422`, which is a `RayoSmsApiError`,
-and sends nothing: not even to the other groups, when one of them is unknown. The SDK itself rejects a
-request without a `fromLabel`, an `smsBody` or any recipient before sending it: see
-[Errors](#errors).
+The API answers with a `422`, which is a `RayoSmsApiError`, and sends nothing when:
+
+- the sender id is not one of yours, not active or not confirmed;
+- the text has more than 1000 characters;
+- any of the groups is not one of yours: nothing is sent to the other groups either;
+- `callbackId` is not the id of one of your callbacks;
+- there is no recipient, for example when `toMobileNumber` has only separators.
+
+A malformed mobile number is not refused this way. The API accepts the request and sends to the other
+recipients, but creates no SMS for that number, so `checkStatus()` doesn't list it.
+
+The SDK itself rejects a request without a `fromLabel`, an `smsBody` or any recipient before sending
+it: see [Errors](#errors).
 
 `sendSms()` returns the API's result:
 
