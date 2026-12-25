@@ -37,15 +37,25 @@ export interface paths {
          *
          *     | Name | Type | Description | Example |
          *     | --- | --- | --- | --- |
-         *     | `toMobileNumber` | string | The mobile number this sms will be sent to. It can be a list of mobile numbers, separated with commas or semicolons (recommended), new lines or spaces. Use spaces as a separator only when the numbers themselves have no spaces in them. | `306972669766` or `306972669766;306972669764` |
-         *     | `toGroup` | string | The name of the Group this sms will be sent to. Group is one of your groups registered in the application. You can specify multiple groups separated using `;` | `High Valued Customers;Promotion Customers` |
-         *     | `fromLabel` | string | The sender identifier. One of the sender ids that you have registered in the application. | `BOXNOW` |
-         *     | `smsBody` | string | The SMS content. | `Hello! You have just won 5 Euro Gift Card!` |
+         *     | `toMobileNumber` | string | The mobile number this sms will be sent to. It can be a list of mobile numbers, separated with commas or semicolons (recommended), new lines or spaces. Use spaces as a separator only when the numbers themselves have no spaces in them. At least one of `toMobileNumber` and `toGroup` must have a recipient, otherwise the request is answered with a `422`. | `306972669766` or `306972669766;306972669764` |
+         *     | `toGroup` | string | The name of the Group this sms will be sent to. Group is one of your groups registered in the application. You can specify multiple groups separated using `;`. If any of them is not one of your groups, the request is answered with a `422` and no SMS is sent or scheduled. At least one of `toMobileNumber` and `toGroup` must have a recipient, otherwise the request is answered with a `422`. | `High Valued Customers;Promotion Customers` |
+         *     | `fromLabel` | string | The sender identifier. One of the sender ids that you have registered in the application. It must be active and confirmed, otherwise the request is answered with a `422` and no SMS is sent or scheduled. | `BOXNOW` |
+         *     | `smsBody` | string | The SMS content. It can't be blank or longer than 1000 characters, otherwise the request is answered with a `422` and no SMS is sent or scheduled. | `Hello! You have just won 5 Euro Gift Card!` |
          *     | `clientRequestId` | string | The client request id that will be attached to the sms request. This is optional. It can be used for searching/reporting. It's a business-level value that makes sense to your own business. The application does not process it at all, other than for indexing the message. | `9543212` |
          *     | `callbackWhenProcessedFlag` | boolean | Default `false`. When `true`, SMS server will call your callback to report back the status of delivery. You must have an enabled callback in the application settings. | `true` |
          *     | `callbackId` | string | Optional. The id of the callback that receives the status of delivery of this request, one of the callbacks in the application settings. Without it, the default callback is used. It has an effect only when `callbackWhenProcessedFlag` is `true`. | `019b17c4-7c52-7d3a-9f5e-2b6a1c8d4e70` |
          *     | `simulateSendFlag` | boolean | Default `false`. When `true`, the SMS will not actually be delivered. This can be used to test the integration without consuming credits. | `false` |
          *     | `schedule` | object | Optional one-off or recurring schedule. Omit it for immediate delivery. A one-off schedule has `type: one_off` and `startsAt`; a recurring schedule adds a calendar or interval expression, an IANA `timezone`, and optional `endsAt`. See **Scheduling** below. | `{"type":"recurring","expression":"cron(30 9 ? * MON-FRI *)","timezone":"Europe/Athens","startsAt":"2026-12-01T09:30:00+02:00"}` |
+         *
+         *     ### Recipients
+         *
+         *     At least one of `toMobileNumber` and `toGroup` must have a recipient, for an immediate send and for a
+         *     schedule. A property that is missing, `null`, empty or blank, or that has only separators, has no
+         *     recipient, and neither does a `toMobileNumber` with only letters. If neither of them has a recipient,
+         *     the request is answered with a `422` and no SMS is sent or scheduled. Earlier, such a request was
+         *     answered with a `200` and nothing was ever sent.
+         *
+         *     A group that has no contacts is accepted and answered with a `200`.
          *
          *     ### Scheduling
          *
@@ -108,6 +118,16 @@ export interface paths {
          *     including daylight-saving time changes. For `rate(...)`, the interval is fixed
          *     while `timezone` is still retained with the schedule for clear display and
          *     reporting. `endsAt` must be later than `startsAt`.
+         *
+         *     The groups in `toGroup` are checked when you create the schedule, as they are for an immediate
+         *     send. If any of them is not one of your groups, the request is answered with a `422` and no
+         *     schedule is created. Earlier, such a request was answered with a `200` and the schedule never
+         *     sent anything to the group that was not found.
+         *
+         *     The `fromLabel` and the `smsBody` are checked then too. If the `fromLabel` is not active or not
+         *     confirmed, or the `smsBody` is blank or too long, the request is answered with a `422` and no
+         *     schedule is created. Earlier, such a request was answered with a `200` and the schedule never sent
+         *     anything.
          *
          *     A successful scheduled send returns `smsRequestScheduleId` rather than
          *     `smsServerRequestId`. Keep that identifier if you need to disable, enable, or delete
@@ -637,6 +657,10 @@ export interface paths {
          *     If your account has to submit company details, they have to be confirmed before you can
          *     enable a schedule.
          *
+         *     The sender id of the schedule has to be active and confirmed. Otherwise, the request is answered
+         *     with a `422` and the schedule stays `disabled`. Earlier, such a request was answered with a `200`
+         *     and the schedule sent nothing.
+         *
          *     A temporary failure, for example while updating the underlying scheduled invocations, is answered
          *     with a `5XX`: send the request again.
          *
@@ -690,23 +714,23 @@ export interface components {
         /** @description SMS request payload. */
         SendSmsRequest: {
             /**
-             * @description The mobile number this sms will be sent to. It can be a list of mobile numbers, separated with commas or semicolons (recommended), new lines or spaces. Use spaces as a separator only when the numbers themselves have no spaces in them.
+             * @description The mobile number this sms will be sent to. It can be a list of mobile numbers, separated with commas or semicolons (recommended), new lines or spaces. Use spaces as a separator only when the numbers themselves have no spaces in them. At least one of `toMobileNumber` and `toGroup` must have a recipient, otherwise the request is answered with a `422`.
              * @example 306972669766
              * @example 306972669766;306972669764
              */
             toMobileNumber?: string;
             /**
-             * @description The name of the Group this sms will be sent to. Group is one of your groups registered in the application. You can specify multiple groups separated using `;`
+             * @description The name of the Group this sms will be sent to. Group is one of your groups registered in the application. You can specify multiple groups separated using `;`. If any of them is not one of your groups, the request is answered with a `422` and no SMS is sent or scheduled. At least one of `toMobileNumber` and `toGroup` must have a recipient, otherwise the request is answered with a `422`.
              * @example High Valued Customers;Promotion Customers
              */
             toGroup?: string;
             /**
-             * @description The sender identifier. One of the sender ids that you have registered in the application.
+             * @description The sender identifier. One of the sender ids that you have registered in the application. It must be active and confirmed, otherwise the request is answered with a `422` and no SMS is sent or scheduled.
              * @example BOXNOW
              */
             fromLabel: string;
             /**
-             * @description The SMS content.
+             * @description The SMS content. It can't be blank or longer than 1000 characters, otherwise the request is answered with a `422` and no SMS is sent or scheduled.
              * @example Hello! You have just won 5 Euro Gift Card!
              */
             smsBody: string;
@@ -1104,12 +1128,30 @@ export interface components {
             };
             content?: never;
         };
-        /** @description When the data in the request are invalid. For example, for an SMS request, the `fromLabel` does not belong to you. */
+        /**
+         * @description When the data in the request are invalid. For example, for an SMS request, the `fromLabel` is empty, does not
+         *     belong to you, or is not active or not confirmed, the `smsBody` is blank or too long, or neither
+         *     `toMobileNumber` nor `toGroup` has a recipient. Earlier, an SMS request without any recipient, and a schedule with
+         *     a `fromLabel` that is not active or not confirmed, or with an `smsBody` that is blank or too long, were answered
+         *     with a `200`.
+         */
         UnprocessableEntity: {
             headers: {
                 [name: string]: unknown;
             };
             content: {
+                /**
+                 * @example {
+                 *       "result": {
+                 *         "username": "user1",
+                 *         "resultCode": "0",
+                 *         "resultDescription": "ERROR: at least one of toMobileNumber and toGroup must have a recipient",
+                 *         "clientRequestId": "932831",
+                 *         "smsServerRequestId": null
+                 *       },
+                 *       "error": "Recipients are missing"
+                 *     }
+                 */
                 "application/json": components["schemas"]["ErrorResponse"];
             };
         };
@@ -1774,8 +1816,8 @@ export interface operations {
             404: components["responses"]["SmsRequestScheduleNotFound"];
             /**
              * @description The schedule could not be enabled, for example, because it is not `disabled`, it is a
-             *     one-off schedule past its start time, or your company details are not confirmed. Sending the
-             *     request again will not change that.
+             *     one-off schedule past its start time, its sender id is not active or not confirmed, or your
+             *     company details are not confirmed. Sending the request again will not change that.
              */
             422: {
                 headers: {

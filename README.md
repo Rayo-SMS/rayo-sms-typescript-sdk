@@ -81,15 +81,29 @@ const result = await client.sendSms({
 
 | Field                       | Description                                                                                                                                                                                                                     |
 | --------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `fromLabel`                 | Required. One of the sender ids registered in your account.                                                                                                                                                                     |
-| `smsBody`                   | Required. The message text, sent exactly as given.                                                                                                                                                                              |
+| `fromLabel`                 | Required. One of the sender ids registered in your account. It must be active and confirmed.                                                                                                                                    |
+| `smsBody`                   | Required. The message text, sent exactly as given: at most 1000 characters.                                                                                                                                                     |
 | `toMobileNumber`            | Mobile numbers in international format, without `+` or `00`: one, several separated by `;` or `,`, or an array. The API also takes new lines and spaces as separators, but spaces only when the numbers have no spaces in them. |
-| `toGroup`                   | Names of your contact groups: one, several separated by `;`, or an array. Give it, `toMobileNumber`, or both.                                                                                                                   |
+| `toGroup`                   | Names of your contact groups: one, several separated by `;`, or an array. Give it, `toMobileNumber`, or both. Each name must be one of your groups.                                                                             |
 | `clientRequestId`           | Your own reference, such as an order id. The API returns it in responses, callbacks and status checks.                                                                                                                          |
 | `callbackWhenProcessedFlag` | `true` to receive delivery status callbacks. You need an enabled callback in your account.                                                                                                                                      |
 | `callbackId`                | The id of the callback that receives them, when it is not your account's default one: see [Choosing a callback](#choosing-a-callback).                                                                                          |
 | `simulateSendFlag`          | `true` to test: nothing is delivered and no credits are used.                                                                                                                                                                   |
 | `schedule`                  | Send later, once or repeatedly: see below.                                                                                                                                                                                      |
+
+The API answers with a `422`, which is a `RayoSmsApiError`, and sends nothing when:
+
+- the sender id is not one of yours, not active or not confirmed;
+- the text has more than 1000 characters;
+- any of the groups is not one of yours: nothing is sent to the other groups either;
+- `callbackId` is not the id of one of your callbacks;
+- there is no recipient, for example when `toMobileNumber` has only separators.
+
+A malformed mobile number is not refused this way. The API accepts the request and sends to the other
+recipients, but creates no SMS for that number, so `checkStatus()` doesn't list it.
+
+The SDK itself rejects a request without a `fromLabel`, an `smsBody` or any recipient before sending
+it: see [Errors](#errors).
 
 `sendSms()` returns the API's result:
 
@@ -109,6 +123,9 @@ const result = await client.sendSms({
 Give a `schedule` to send later. Date-times are a `Date`, or an RFC 3339 string with an offset (`Z`
 or `+hh:mm`), such as `2026-12-31T09:30:00+02:00`. A string without an offset is rejected, because
 the API could not tell which time you mean.
+
+The API checks the sender id, the recipients and the text when you create the schedule, as it does for
+an SMS sent now. If it answers with a `422`, no schedule was created.
 
 Once, at least five minutes from now:
 
@@ -150,11 +167,11 @@ const { smsRequestScheduleState } = await client.enableSchedule(smsRequestSchedu
 await client.deleteSchedule(smsRequestScheduleId);
 ```
 
-| Method              | Endpoint                                     | Accepted when                                                                                                                            |
-| ------------------- | -------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------- |
-| `deleteSchedule()`  | `DELETE /v1/sms_request_schedules/{id}`      | The schedule has not sent any SMS yet. Once it has, disable it instead, so that its messages keep their schedule.                        |
-| `disableSchedule()` | `PUT /v1/sms_request_schedules/{id}/disable` | The schedule is `active`.                                                                                                                |
-| `enableSchedule()`  | `PUT /v1/sms_request_schedules/{id}/enable`  | The schedule is `disabled`, is not a one-off past its time, and your company details (if your account has to submit them) are confirmed. |
+| Method              | Endpoint                                     | Accepted when                                                                                                                                                                   |
+| ------------------- | -------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `deleteSchedule()`  | `DELETE /v1/sms_request_schedules/{id}`      | The schedule has not sent any SMS yet. Once it has, disable it instead, so that its messages keep their schedule.                                                               |
+| `disableSchedule()` | `PUT /v1/sms_request_schedules/{id}/disable` | The schedule is `active`.                                                                                                                                                       |
+| `enableSchedule()`  | `PUT /v1/sms_request_schedules/{id}/enable`  | The schedule is `disabled`, is not a one-off past its time, its sender id is active and confirmed, and your company details (if your account has to submit them) are confirmed. |
 
 `disableSchedule()` and `enableSchedule()` return the state of the schedule afterwards: `disabled`,
 or `active`, or `expired` for a schedule whose end has passed meanwhile. A schedule your account does
@@ -444,7 +461,8 @@ response is lost after the API made the change, a second request is refused, and
 that the first one worked. A `5xx` and a `429` are temporary, and the change can be sent again; so can
 one that failed with a `RayoSmsConnectionError`, which may or may not have made the change. When you
 send it again, a `404` for a delete means the schedule is gone, and a `422` for a disable or enable
-means the schedule is no longer in the state it needs, perhaps because the first request worked.
+can mean that the first request worked, so the schedule is no longer in the state it needs. The
+error's `error` gives the reason.
 
 ## Cancelling a call
 

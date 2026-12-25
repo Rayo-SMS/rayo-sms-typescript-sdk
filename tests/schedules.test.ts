@@ -98,6 +98,20 @@ describe("enableSchedule", () => {
       expect(requests[0]?.url).toBe(`${BASE_URL}/v1/sms_request_schedules/${SCHEDULE_ID}/enable`);
     },
   );
+
+  it("passes on the API's reason when the sender id of the schedule can't send", async () => {
+    const reason = "Problem enabling SMS Request Schedule: error From label is not active";
+    const { error, requests } = await rejection(
+      (client, id) => client.enableSchedule(id),
+      SCHEDULE_ID,
+      () => json(422, { error: reason }),
+    );
+
+    expect(requests).toHaveLength(1);
+    expect(error).toBeInstanceOf(RayoSmsApiError);
+    expect(error).toMatchObject({ status: 422, error: reason });
+    expect((error as Error).message).toContain(reason);
+  });
 });
 
 describe.each(CALLS)("%s", (_name, call, method, suffix) => {

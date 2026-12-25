@@ -157,6 +157,58 @@ describe("sendSms", () => {
     });
   });
 
+  it.each([
+    [
+      "a schedule to an unknown group",
+      { toGroup: "VIP;Unknown" },
+      "Cannot create the SMS Request Schedule",
+      "ERROR: To group is not Group of User",
+    ],
+    [
+      "a schedule from a sender id that is not active",
+      { toMobileNumber: MOBILE_NUMBER },
+      "Cannot create the SMS Request Schedule",
+      "ERROR: From label is not active",
+    ],
+    [
+      "a schedule with a text that is too long",
+      { toMobileNumber: MOBILE_NUMBER, smsBody: "a".repeat(1001) },
+      "Cannot create the SMS Request Schedule",
+      "ERROR: Sms body is too long (maximum is 1000 characters)",
+    ],
+    [
+      "recipients that are only separators",
+      { toMobileNumber: ";", toGroup: ";" },
+      "Recipients are missing",
+      "ERROR: at least one of toMobileNumber and toGroup must have a recipient",
+    ],
+  ])("passes on the API's 422 for %s", async (_case, fields, reason, resultDescription) => {
+    const { fetch, requests } = fakeFetch(() =>
+      json(422, {
+        result: {
+          ...SENT.result,
+          resultCode: "0",
+          resultDescription,
+          smsServerRequestId: null,
+        },
+        error: reason,
+      }),
+    );
+    const error = await clientWith(fetch)
+      .sendSms({
+        fromLabel: "MyShop",
+        smsBody: "Reminder",
+        schedule: { type: "one_off", startsAt: "2026-12-31T09:30:00+02:00" },
+        ...fields,
+      })
+      .catch((caught: unknown) => caught);
+
+    expect(requests).toHaveLength(1);
+    expect(await requests[0]?.json()).toMatchObject(fields);
+    expect(error).toBeInstanceOf(RayoSmsApiError);
+    expect(error).toMatchObject({ status: 422, error: reason, resultCode: "0", resultDescription });
+  });
+
   it("sends to a group alone", async () => {
     expect(await sentBody({ fromLabel: "MyShop", toGroup: "VIP", smsBody: "Hi" })).toEqual({
       fromLabel: "MyShop",

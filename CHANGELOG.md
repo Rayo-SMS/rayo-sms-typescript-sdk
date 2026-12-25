@@ -8,6 +8,24 @@ is tagged in git (e.g. `v1.0.0`).
 
 ## [Unreleased]
 
+The API now refuses an SMS or a schedule that it can't send as asked, where it used to answer with a success.
+
+### Changed
+
+- **The API now answers these calls with a `422`**, so they reject with a `RayoSmsApiError` whose `resultDescription` (or
+  `error`, for `enableSchedule()`) gives the reason. They used to succeed. This applies to every version of the SDK, whose
+  code has not changed:
+  - `sendSms()` with a `schedule`, when any name in `toGroup` is not one of your groups. No schedule is created, not even
+    for the groups that exist. An empty name in a string, as in `"VIP;;Newsletter"`, counts as unknown; in an array, the
+    SDK skips it, as before.
+  - `sendSms()` with a `schedule`, when the sender id in `fromLabel` is not active or not confirmed.
+  - `sendSms()` with a `schedule`, when `smsBody` has more than 1000 characters.
+  - `sendSms()`, now or with a `schedule`, when neither `toMobileNumber` nor `toGroup` has a recipient, such as a
+    `toMobileNumber` of `";"` or with only letters. The SDK already rejected missing and blank recipients with
+    `RayoSmsInvalidArgumentError`.
+  - `enableSchedule()`, when the schedule's sender id is not active or not confirmed. The schedule stays `disabled`.
+- The README and the descriptions of the types say what the API checks.
+
 ### Fixed
 
 - The README and the description of `signingSecret` said to give your endpoint the new signing secret before the old one

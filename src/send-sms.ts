@@ -35,19 +35,28 @@ export interface RecurringSchedule {
 /** When to send the SMS, instead of now. */
 export type SmsSchedule = OneOffSchedule | RecurringSchedule;
 
-/** What {@link RayoSmsClient.sendSms} sends. Give `toMobileNumber`, `toGroup`, or both. */
+/**
+ * What {@link RayoSmsClient.sendSms} sends. Give `toMobileNumber`, `toGroup`, or both. The API
+ * checks a scheduled SMS as it checks one sent now: when it rejects a field with a `422`, nothing is
+ * sent or scheduled.
+ */
 export interface SendSmsRequest {
-  /** The sender: one of the sender ids registered in your account. */
+  /** The sender: one of the sender ids registered in your account, active and confirmed. */
   fromLabel: string;
-  /** The message text. */
+  /** The message text: not blank, and at most 1000 characters. */
   smsBody: string;
   /**
    * The recipients' mobile numbers in international format without `+` or `00`, such as
    * `306900000001`: one number, several separated by `;` or `,`, or an array. The API also takes
    * new lines and spaces as separators, but spaces only when the numbers have no spaces in them.
+   *
+   * Without a `toGroup`, the API rejects a text that has no number in it, such as `;`, with a `422`.
    */
   toMobileNumber?: string | readonly string[] | undefined;
-  /** The name of one of your contact groups, several separated by `;`, or an array of names. */
+  /**
+   * The name of one of your contact groups, several separated by `;`, or an array of names. The API
+   * rejects the whole request with a `422` when any of them is not one of your groups.
+   */
   toGroup?: string | readonly string[] | undefined;
   /**
    * Your own reference for the message, such as an order id. The API returns it in the response,
