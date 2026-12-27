@@ -8,6 +8,8 @@ is tagged in git (e.g. `v1.0.0`).
 
 ## [Unreleased]
 
+## [0.4.0] - 2026-12-27
+
 ### Added
 
 - Preview an SMS before you send it with `previewSms()` (`POST /v1/preview_sms`): the parts it needs, its encoding and
@@ -142,7 +144,8 @@ The first release: the whole public API of the SMS Gateway.
 - The API's request, response and delivery status callback types, generated from its OpenAPI spec and exported as
   `paths`, `operations`, `components` and `webhooks`.
 
-[Unreleased]: https://github.com/Rayo-SMS/rayo-sms-typescript-sdk/compare/v0.3.1...HEAD
+[Unreleased]: https://github.com/Rayo-SMS/rayo-sms-typescript-sdk/compare/v0.4.0...HEAD
+[0.4.0]: https://github.com/Rayo-SMS/rayo-sms-typescript-sdk/compare/v0.3.1...v0.4.0
 [0.3.1]: https://github.com/Rayo-SMS/rayo-sms-typescript-sdk/compare/v0.3.0...v0.3.1
 [0.3.0]: https://github.com/Rayo-SMS/rayo-sms-typescript-sdk/compare/v0.2.0...v0.3.0
 [0.2.0]: https://github.com/Rayo-SMS/rayo-sms-typescript-sdk/compare/v0.1.0...v0.2.0
