@@ -12,8 +12,7 @@ export interface PreviewSmsRequest {
    * One mobile number, whose country sets the price, in international format without `+` or `00`,
    * such as `306900000001`. Leave it out to get the price for the country of your account.
    *
-   * The API rejects a list of numbers, and a number that starts with `+` or `00` and has the country
-   * code of a country that is not supported, with a `422`.
+   * The API rejects a list of numbers, and a number that `sendSms()` can't send to, with a `422`.
    */
   toMobileNumber?: string | undefined;
 }

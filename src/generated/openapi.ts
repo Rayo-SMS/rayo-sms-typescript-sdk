@@ -37,7 +37,7 @@ export interface paths {
          *
          *     | Name | Type | Description | Example |
          *     | --- | --- | --- | --- |
-         *     | `toMobileNumber` | string | The mobile number this sms will be sent to. It can be a list of mobile numbers, separated with commas or semicolons (recommended), new lines or spaces. Use spaces as a separator only when the numbers themselves have no spaces in them. At least one of `toMobileNumber` and `toGroup` must have a recipient, otherwise the request is answered with a `422`. | `306972669766` or `306972669766;306972669764` |
+         *     | `toMobileNumber` | string | The mobile number this sms will be sent to. It can be a list of mobile numbers, separated with commas or semicolons (recommended), new lines or spaces. Use spaces as a separator only when the numbers themselves have no spaces in them. We send to the valid numbers of a list, and record each other one as a `failure`. At least one of `toMobileNumber` and `toGroup` must have a recipient, and a `toMobileNumber` without a `toGroup` at least one valid number, otherwise the request is answered with a `422`. | `306972669766` or `306972669766;306972669764` |
          *     | `toGroup` | string | The name of the Group this sms will be sent to. Group is one of your groups registered in the application. You can specify multiple groups separated using `;`. If any of them is not one of your groups, the request is answered with a `422` and no SMS is sent or scheduled. At least one of `toMobileNumber` and `toGroup` must have a recipient, otherwise the request is answered with a `422`. | `High Valued Customers;Promotion Customers` |
          *     | `fromLabel` | string | The sender identifier. One of the sender ids that you have registered in the application. It must be active and confirmed, otherwise the request is answered with a `422` and no SMS is sent or scheduled. | `BOXNOW` |
          *     | `smsBody` | string | The SMS content. It can't be blank or longer than 1000 characters, otherwise the request is answered with a `422` and no SMS is sent or scheduled. | `Hello! You have just won 5 Euro Gift Card!` |
@@ -56,6 +56,26 @@ export interface paths {
          *     answered with a `200` and nothing was ever sent.
          *
          *     A group that has no contacts is accepted and answered with a `200`.
+         *
+         *     We can't send to a mobile number:
+         *
+         *     - that starts with `+` or `00` and doesn't have the country code of a country that we support;
+         *     - or that is too short or too long, counting its country code. We add the country code of your account to a
+         *     number that doesn't have one.
+         *
+         *     A mobile number like that doesn't stop the others:
+         *
+         *     - When at least one other number is valid, or there is a `toGroup`, the request is answered with a `200`. We send
+         *     to the valid numbers and record each other one as an SMS with the status `failure`, that costs no credits. You
+         *     find it with the status API, `GET /v1/messages` and the delivery status callback, with the mobile number as
+         *     you gave it, without spaces and punctuation. Its `errorDescription` in the last two has the reason. A schedule
+         *     does the same every time it runs.
+         *     - When no number is valid and there is no `toGroup`, the request is answered with a `422` and no SMS is sent or
+         *     scheduled. The `resultDescription` has the numbers and the reasons.
+         *
+         *     Earlier, the country code of your account was added to a number of an unsupported country, so the SMS was sent to a
+         *     wrong number, and a number that is too short or too long was ignored. The request was answered with a `200` even
+         *     without a valid number.
          *
          *     ### Scheduling
          *
@@ -450,7 +470,7 @@ export interface paths {
          *     | `smsServerRequestId` | string | The SMS Server Request Id of the original SMS Request |
          *     | `clientRequestId` | string or null | The Client Request Id that you have assigned to the SMS Request, or `null` if the SMS Request was sent without a `clientRequestId` |
          *     | `internalSmsOutDeliveryId` | string | Unique identifier of the outgoing SMS |
-         *     | `mobileNumber` | string | The destination mobile number for the specific outgoing SMS |
+         *     | `mobileNumber` | string | The destination mobile number for the specific outgoing SMS. When we couldn't send to it, because it isn't valid or we don't support its country, it is as you gave it, without spaces and punctuation. |
          *     | `status` | string | The delivery status of the outgoing SMS. See below the table with possible values |
          *
          *     ##### SMS Delivery Status
@@ -462,7 +482,7 @@ export interface paths {
          *     | `new` | Initial Status. |
          *     | `temp_locked` | Internal Status. |
          *     | `processing_error` | Failed to Process the Request. Message was not sent out. We will not retry to send it out. |
-         *     | `failure` | We tried to send the message out multiple times, but we failed all of them. |
+         *     | `failure` | We tried to send the message out multiple times, but we failed all of them. Or we never tried, because the mobile number is not valid or we don't support its country. |
          *     | `sent` | The message was sent out. |
          *     | `error` | There is a temporary error. We will try to send the message again. |
          *     | `delivered` | Message was delivered to the handset. |
@@ -488,7 +508,7 @@ export interface paths {
          *     - the SMS Request is still being processed: right after `send_sms` returns, its outgoing SMS may not
          *     exist yet. Try again shortly;
          *     - the SMS is scheduled for later: there is no SMS Request until the schedule sends it;
-         *     - the SMS Request produced no outgoing SMS, e.g. no recipient was valid, or the same message had
+         *     - the SMS Request produced no outgoing SMS, e.g. its group has no contacts, or the same message had
          *     already been sent to the recipients recently. This `404` is permanent.
          *
          *     The response body will be:
@@ -607,7 +627,7 @@ export interface paths {
          *     | `smsRequestScheduleId` | string or null | Identifier of the schedule that sent the message, or `null` if it was not scheduled. |
          *     | `clientRequestId` | string or null | The identifier you gave when you sent the message, or `null` if you gave none. |
          *     | `senderId` | string | The Sender Identifier the message was sent from. |
-         *     | `mobileNumber` | string | The mobile number the message was sent to. |
+         *     | `mobileNumber` | string | The mobile number the message was sent to. When we couldn't send to it, because it isn't valid or we don't support its country, it is as you gave it, without spaces and punctuation. |
          *     | `message` | string | Only when you send `returnMessageContent=true`. The text of the message, or a row of `*` once it has been masked. |
          *     | `masked` | boolean | Only when you send `returnMessageContent=true`. `true` when the text has been masked. |
          *     | `status` | string | The delivery status. Read about the possible values in **Check Status of Sms Request**. |
@@ -793,7 +813,7 @@ export interface components {
         /** @description SMS request payload. */
         SendSmsRequest: {
             /**
-             * @description The mobile number this sms will be sent to. It can be a list of mobile numbers, separated with commas or semicolons (recommended), new lines or spaces. Use spaces as a separator only when the numbers themselves have no spaces in them. At least one of `toMobileNumber` and `toGroup` must have a recipient, otherwise the request is answered with a `422`.
+             * @description The mobile number this sms will be sent to. It can be a list of mobile numbers, separated with commas or semicolons (recommended), new lines or spaces. Use spaces as a separator only when the numbers themselves have no spaces in them. We send to the valid numbers of a list, and record each other one as a `failure`. At least one of `toMobileNumber` and `toGroup` must have a recipient, and a `toMobileNumber` without a `toGroup` at least one valid number, otherwise the request is answered with a `422`.
              * @example 306972669766
              * @example 306972669766;306972669764
              */
@@ -1035,7 +1055,7 @@ export interface components {
             clientRequestId: string | null;
             /** @description Unique identifier of the outgoing SMS */
             internalSmsOutDeliveryId: string;
-            /** @description The destination mobile number for the specific outgoing SMS */
+            /** @description The destination mobile number for the specific outgoing SMS. When we couldn't send to it, because it isn't valid or we don't support its country, it is as you gave it, without spaces and punctuation. */
             mobileNumber: string;
             status: components["schemas"]["DeliveryStatus"];
         };
@@ -1070,7 +1090,7 @@ export interface components {
             clientRequestId: string | null;
             /** @description The Sender Identifier the message was sent from. */
             senderId: string;
-            /** @description The mobile number the message was sent to. */
+            /** @description The mobile number the message was sent to. When we couldn't send to it, because it isn't valid or we don't support its country, it is as you gave it, without spaces and punctuation. */
             mobileNumber: string;
             /**
              * @description Only returned when you send `returnMessageContent=true`. The text of the message, or a row of `*` once
@@ -1114,7 +1134,7 @@ export interface components {
          *     - `new`: Initial Status.
          *     - `temp_locked`: Internal Status.
          *     - `processing_error`: Failed to Process the Request. Message was not sent out. We will not retry to send it out.
-         *     - `failure`: We tried to send the message out multiple times, but we failed all of them.
+         *     - `failure`: We tried to send the message out multiple times, but we failed all of them. Or we never tried, because the mobile number is not valid or we don't support its country.
          *     - `sent`: The message was sent out.
          *     - `error`: There is a temporary error. We will try to send the message again.
          *     - `delivered`: Message was delivered to the handset.
@@ -1132,7 +1152,7 @@ export interface components {
             internalSmsOutDeliveryId: string;
             /** @description This is the Sender Identifier that has been used to send the SMS out. */
             senderId: string;
-            /** @description This is the mobile number that the SMS has been sent out to. */
+            /** @description This is the mobile number that the SMS has been sent out to. When we couldn't send to it, because it isn't valid or we don't support its country, it is as you gave it, without spaces and punctuation. */
             mobileNumber: string;
             status: components["schemas"]["DeliveryStatus"];
             /**
@@ -1240,10 +1260,10 @@ export interface components {
         };
         /**
          * @description When the data in the request are invalid. For example, for an SMS request, the `fromLabel` is empty, does not
-         *     belong to you, or is not active or not confirmed, the `smsBody` is blank or too long, or neither
-         *     `toMobileNumber` nor `toGroup` has a recipient. Earlier, an SMS request without any recipient, and a schedule with
-         *     a `fromLabel` that is not active or not confirmed, or with an `smsBody` that is blank or too long, were answered
-         *     with a `200`.
+         *     belong to you, or is not active or not confirmed, the `smsBody` is blank or too long, neither `toMobileNumber` nor
+         *     `toGroup` has a recipient, or there is no `toGroup` and no number of `toMobileNumber` is valid. Earlier, an SMS
+         *     request without any recipient or without any valid number, and a schedule with a `fromLabel` that is not active or
+         *     not confirmed, or with an `smsBody` that is blank or too long, were answered with a `200`.
          */
         UnprocessableEntity: {
             headers: {
@@ -1668,7 +1688,7 @@ export interface operations {
              *     | `smsServerRequestId` | string | The SMS Server Request Id of the original SMS Request |
              *     | `clientRequestId` | string or null | The Client Request Id that you have assigned to the SMS Request, or `null` if the SMS Request was sent without a `clientRequestId` |
              *     | `internalSmsOutDeliveryId` | string | Unique identifier of the outgoing SMS |
-             *     | `mobileNumber` | string | The destination mobile number for the specific outgoing SMS |
+             *     | `mobileNumber` | string | The destination mobile number for the specific outgoing SMS. When we couldn't send to it, because it isn't valid or we don't support its country, it is as you gave it, without spaces and punctuation. |
              *     | `status` | string | The delivery status of the outgoing SMS. |
              */
             200: {
@@ -1698,7 +1718,7 @@ export interface operations {
              *     request will return HTTP Response Status code `404`. That happens when it matches no SMS
              *     Request, while the SMS Request is still being processed (try again shortly), while the SMS is
              *     scheduled for later (there is no SMS Request until the schedule sends it), and, permanently,
-             *     when the SMS Request produced no outgoing SMS (e.g. no recipient was valid, or the same message
+             *     when the SMS Request produced no outgoing SMS (e.g. its group has no contacts, or the same message
              *     had already been sent to the recipients recently).
              */
             404: {

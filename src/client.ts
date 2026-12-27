@@ -180,12 +180,16 @@ export class RayoSmsClient {
    * have been delivered. If it rejects with a {@link RayoSmsConnectionError} or a `5xx`
    * {@link RayoSmsApiError}, look the message up by its `clientRequestId` before sending it again.
    *
+   * A mobile number that the API can't send to doesn't stop the others: it gets the status `failure`,
+   * which `checkStatus()`, `listMessages()` and the delivery status callback report.
+   *
    * @returns The API's answer: `smsServerRequestId` identifies an SMS sent now, and
    *   `smsRequestScheduleId` identifies the schedule of one sent later.
    * @throws {RayoSmsInvalidArgumentError} The request is incomplete or malformed; nothing was sent.
    * @throws {RayoSmsApiError} The API rejected the request, e.g. `401` for the API key or `422`
-   *   for an unknown group or `callbackId`, a text that is too long, or a sender id that is unknown,
-   *   not active or not confirmed. After a `422`, nothing was sent or scheduled.
+   *   for an unknown group or `callbackId`, a text that is too long, a sender id that is unknown,
+   *   not active or not confirmed, or, without a `toGroup`, no mobile number that it can send to.
+   *   After a `422`, nothing was sent or scheduled.
    * @throws {RayoSmsConnectionError} No response arrived, or none in time ({@link RayoSmsTimeoutError}).
    */
   async sendSms(request: SendSmsRequest, options?: RequestOptions): Promise<SendSmsResult> {
@@ -249,7 +253,7 @@ export class RayoSmsClient {
    *
    * The API creates a request's outgoing SMS moments after it accepts the request, and a scheduled
    * SMS has none until the schedule sends it, so such a request is not found yet. A request that
-   * produced no SMS (no valid recipient, or a duplicate of a recent message) is never found.
+   * produced no SMS (a group without contacts, or a duplicate of a recent message) is never found.
    *
    * @throws {RayoSmsInvalidArgumentError} Not exactly one id was given; nothing was sent.
    * @throws {RayoSmsApiError} `404` when no SMS of the request is found, `401` for the API key.

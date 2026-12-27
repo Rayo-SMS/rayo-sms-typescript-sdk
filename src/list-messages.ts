@@ -16,6 +16,10 @@ import {
  * `smsRequestScheduleId` is `null` for an SMS not sent by a schedule, and `smsServerRequestId` is
  * `null` only for some SMS sent before June 2016. `message` and `masked` are there only when the
  * query set `returnMessageContent`.
+ *
+ * A number that the API can't send to is listed too, as a `failure` that costs no credits: its
+ * `mobileNumber` is the one you gave, without spaces and punctuation, and `errorDescription` has the
+ * reason.
  */
 export type Message = components["schemas"]["Message"];
 

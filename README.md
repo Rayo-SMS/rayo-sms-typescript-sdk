@@ -97,10 +97,22 @@ The API answers with a `422`, which is a `RayoSmsApiError`, and sends nothing wh
 - the text has more than 1000 characters;
 - any of the groups is not one of yours: nothing is sent to the other groups either;
 - `callbackId` is not the id of one of your callbacks;
-- there is no recipient, for example when `toMobileNumber` has only separators.
+- there is no recipient, for example when `toMobileNumber` has only separators;
+- there is no `toGroup`, and the API can't send to any of the numbers in `toMobileNumber`.
+  `resultDescription` names the numbers, up to 10 of them, with the reasons.
 
-A malformed mobile number is not refused this way. The API accepts the request and sends to the other
-recipients, but creates no SMS for that number, so `checkStatus()` doesn't list it.
+The API can't send to a mobile number that:
+
+- starts with `+` or `00`, without the country code of a supported country after it. This includes a
+  national number with a `+` by mistake;
+- or is too short or too long, counting its country code. The API adds the country code of your account
+  to a number that doesn't have one.
+
+When there is a `toGroup`, or another number is valid, such a number doesn't stop the rest. The API
+accepts the request, sends to the others, and records an SMS with the status `failure`, which costs no
+credits, for each number that it can't send to. `checkStatus()`, `listMessages()` and the delivery status
+callback report it, with a `mobileNumber` that is as you gave it, without spaces and punctuation, so it
+can start with `+` or `00`. In the last two, `errorDescription` has the reason.
 
 The SDK itself rejects a request without a `fromLabel`, an `smsBody` or any recipient before sending
 it: see [Errors](#errors).
@@ -143,8 +155,7 @@ const preview = await client.previewSms({
 ```
 
 Without `toMobileNumber`, the price is the one for the country of your account. Give one number at most:
-the API answers with a `422` to a list, and to a number that starts with `+` or `00` and has the country
-code of a country that is not supported.
+the API answers with a `422` to a list, and to a number that `sendSms()` can't send to.
 
 | `encoding` | When                                                                                    | One part             | More parts          |
 | ---------- | --------------------------------------------------------------------------------------- | -------------------- | ------------------- |
@@ -167,7 +178,8 @@ or `+hh:mm`), such as `2026-12-31T09:30:00+02:00`. A string without an offset is
 the API could not tell which time you mean.
 
 The API checks the sender id, the recipients and the text when you create the schedule, as it does for
-an SMS sent now. If it answers with a `422`, no schedule was created.
+an SMS sent now. If it answers with a `422`, no schedule was created. If it can't send to some of the
+numbers, they get a `failure` every time the schedule runs.
 
 Once, at least five minutes from now:
 
@@ -237,16 +249,16 @@ for (const { mobileNumber, status } of statuses) {
 }
 ```
 
-| Status               | Meaning                                            | Final |
-| -------------------- | -------------------------------------------------- | ----- |
-| `new`, `temp_locked` | Accepted, not yet sent.                            | No    |
-| `error`              | A temporary error: the SMS will be tried again.    | No    |
-| `sent`               | Sent out, waiting for the delivery report.         | No    |
-| `delivered`          | Delivered to the handset.                          | Yes   |
-| `not_delivered`      | Sent out, but not delivered.                       | Yes   |
-| `unknown_delivery`   | Sent out, but whether it was delivered is unknown. | Yes   |
-| `failure`            | Every attempt to send it failed.                   | Yes   |
-| `processing_error`   | It could not be processed and was not sent.        | Yes   |
+| Status               | Meaning                                                                                                                    | Final |
+| -------------------- | -------------------------------------------------------------------------------------------------------------------------- | ----- |
+| `new`, `temp_locked` | Accepted, not yet sent.                                                                                                    | No    |
+| `error`              | A temporary error: the SMS will be tried again.                                                                            | No    |
+| `sent`               | Sent out, waiting for the delivery report.                                                                                 | No    |
+| `delivered`          | Delivered to the handset.                                                                                                  | Yes   |
+| `not_delivered`      | Sent out, but not delivered.                                                                                               | Yes   |
+| `unknown_delivery`   | Sent out, but whether it was delivered is unknown.                                                                         | Yes   |
+| `failure`            | Every attempt to send it failed, or none was made, because the mobile number is not valid or its country is not supported. | Yes   |
+| `processing_error`   | It could not be processed and was not sent.                                                                                | Yes   |
 
 `DELIVERY_STATUSES` and `FINAL_DELIVERY_STATUSES` list them.
 
@@ -257,7 +269,7 @@ for (const { mobileNumber, status } of statuses) {
 - When no SMS is found, `checkStatus()` rejects with a `RayoSmsApiError` whose `status` is `404`. That
   doesn't always mean the id is wrong: the API creates a request's SMS moments after accepting it, and
   a scheduled SMS has none until the schedule sends it, so try again later. It stays `404` for good
-  when the request produced no SMS, e.g. no recipient was valid, or the same message had already been
+  when the request produced no SMS, e.g. its group has no contacts, or the same message had already been
   sent to the recipients recently.
 
 To be told about status changes instead of asking, set `callbackWhenProcessedFlag` when sending and

@@ -11,7 +11,8 @@ import { isRecord } from "./is-record.ts";
  * - `delivered`: delivered to the handset.
  * - `not_delivered`: sent out, but not delivered.
  * - `unknown_delivery`: sent out, but whether it was delivered is unknown.
- * - `failure`: every attempt to send it failed.
+ * - `failure`: every attempt to send it failed, or none was made, because the mobile number is not
+ *   valid or its country is not supported.
  * - `processing_error`: it could not be processed and was not sent.
  */
 export type DeliveryStatus = components["schemas"]["DeliveryStatus"];
@@ -46,7 +47,8 @@ export function isFinalDeliveryStatus(status: string): boolean {
 
 /**
  * The status of one outgoing SMS: one per recipient of each request found. `clientRequestId` is
- * `null` when the request was sent without one.
+ * `null` when the request was sent without one. For a number that the API can't send to,
+ * `mobileNumber` is the one you gave, without spaces and punctuation: it can start with `+` or `00`.
  */
 export type SmsDeliveryStatus = components["schemas"]["SmsDeliveryStatus"];
 
