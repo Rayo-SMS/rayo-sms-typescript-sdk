@@ -28,6 +28,9 @@ export interface RayoSmsApiErrorDetails {
 /**
  * The API answered, but with an error: `401` for a missing, invalid or inactive API key, `422` for
  * data the API rejects, `5xx` for a server error, or a response the SDK cannot read.
+ *
+ * `message`, `resultDescription` and `body` can contain recipients' mobile numbers, for example when
+ * `sendSms()` has no number that the API can send to. Log `status` and `error` instead.
  */
 export class RayoSmsApiError extends RayoSmsError {
   override name = "RayoSmsApiError";

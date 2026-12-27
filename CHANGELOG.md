@@ -28,6 +28,9 @@ is tagged in git (e.g. `v1.0.0`).
     the delivery status callback.
   - So `failure` no longer means only that every attempt to send the SMS failed, and the `mobileNumber` of such an SMS is
     as you gave it, without spaces and punctuation: it can start with `+` or `00`.
+- **Check what you log.** The `resultDescription`, the `message` and the `body` of a `RayoSmsApiError` can now contain
+  recipients' mobile numbers, because the `422` for a `sendSms()` without any valid number names up to 10 of them. The
+  README's example logs `status` and `error` instead.
 - The README and the descriptions of the types say which numbers the API can't send to.
 
 ## [0.3.1] - 2026-12-25

@@ -490,7 +490,8 @@ try {
   await client.sendSms(request);
 } catch (error) {
   if (error instanceof RayoSmsApiError && error.status === 422) {
-    console.error("Rejected:", error.resultDescription);
+    // Not resultDescription, message or body: they can contain mobile numbers.
+    console.error("Rejected:", error.status, error.error);
   } else if (error instanceof RayoSmsConnectionError) {
     // The SMS may or may not have been accepted: see "Retries" below.
   } else {
@@ -498,6 +499,12 @@ try {
   }
 }
 ```
+
+**Mobile numbers in errors.** The `resultDescription`, the `message` and the `body` of a
+`RayoSmsApiError` can contain recipients' mobile numbers: when the API can't send to any of the numbers,
+its answer names up to 10 of them. `resultDescription` has the details of what went wrong, so read it
+while you develop, but keep all three out of your logs and your error tracker, which usually records the
+`message` by itself.
 
 ### Retries
 
