@@ -68,6 +68,7 @@ npm ci
 │   ├── index.ts                 # The package's public exports
 │   ├── is-record.ts             # Internal JSON object check
 │   ├── list-messages.ts         # GET /v1/messages: query, message and page types, checks
+│   ├── list-sender-ids.ts       # GET /v1/sender_ids: query, sender id and page types, checks
 │   ├── list-sms-credit-sales.ts # GET /v1/sms_credit_sales: query, order and page types, checks
 │   ├── pagination.ts            # Shared list query checks and the page-by-page iterator
 │   ├── preview-sms.ts           # POST /v1/preview_sms: request and result types, checks
@@ -82,6 +83,7 @@ npm ci
 │   ├── client.test.ts           # Client options, requests, errors, timeouts, cancelling
 │   ├── helpers.ts               # A fake fetch and test values
 │   ├── list-messages.test.ts    # listMessages() and messages(): queries, pages, iteration
+│   ├── list-sender-ids.test.ts  # listSenderIds() and senderIds()
 │   ├── list-sms-credit-sales.test.ts # listSmsCreditSales() and smsCreditSales()
 │   ├── openapi-types.test-d.ts  # Type tests for the generated types
 │   ├── preview-sms.test.ts      # previewSms() requests and checks

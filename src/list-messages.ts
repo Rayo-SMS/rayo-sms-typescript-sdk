@@ -6,6 +6,7 @@ import {
   LIST_QUERY_FIELDS,
   type ListQuery,
   rejectUnknownFields,
+  toLimit,
   toListParameters,
   toNonEmptyString,
 } from "./pagination.ts";
@@ -78,19 +79,7 @@ export function toListMessagesParameters(query: Record<string, unknown>): Record
     returnMessageContent,
   } = query;
 
-  if (limit !== undefined) {
-    if (
-      typeof limit !== "number" ||
-      !Number.isInteger(limit) ||
-      limit < 1 ||
-      limit > MAX_MESSAGES_PAGE_LIMIT
-    ) {
-      throw new RayoSmsInvalidArgumentError(
-        `The 'limit' field must be a whole number from 1 to ${String(MAX_MESSAGES_PAGE_LIMIT)}.`,
-      );
-    }
-    parameters.limit = String(limit);
-  }
+  if (limit !== undefined) parameters.limit = toLimit(limit, MAX_MESSAGES_PAGE_LIMIT);
   if (status !== undefined) parameters.status = toStatuses(status).join(",");
   if (mobileNumber !== undefined) {
     if (typeof mobileNumber !== "string" || !/^\+?[0-9]{1,50}$/.test(mobileNumber)) {

@@ -39,7 +39,7 @@ export interface paths {
          *     | --- | --- | --- | --- |
          *     | `toMobileNumber` | string | The mobile number this sms will be sent to. It can be a list of mobile numbers, separated with commas or semicolons (recommended), new lines or spaces. Use spaces as a separator only when the numbers themselves have no spaces in them. We send to the valid numbers of a list, and record each other one as a `failure`. At least one of `toMobileNumber` and `toGroup` must have a recipient, and a `toMobileNumber` without a `toGroup` at least one valid number, otherwise the request is answered with a `422`. | `306972669766` or `306972669766;306972669764` |
          *     | `toGroup` | string | The name of the Group this sms will be sent to. Group is one of your groups registered in the application. You can specify multiple groups separated using `;`. If any of them is not one of your groups, the request is answered with a `422` and no SMS is sent or scheduled. At least one of `toMobileNumber` and `toGroup` must have a recipient, otherwise the request is answered with a `422`. | `High Valued Customers;Promotion Customers` |
-         *     | `fromLabel` | string | The sender identifier. One of the sender ids that you have registered in the application. It must be active and confirmed, otherwise the request is answered with a `422` and no SMS is sent or scheduled. | `BOXNOW` |
+         *     | `fromLabel` | string | The sender identifier. One of the sender ids that you have registered in the application, which **List Sender Ids** returns. It must be active and confirmed, otherwise the request is answered with a `422` and no SMS is sent or scheduled. | `BOXNOW` |
          *     | `smsBody` | string | The SMS content. It can't be blank or longer than 1000 characters, otherwise the request is answered with a `422` and no SMS is sent or scheduled. | `Hello! You have just won 5 Euro Gift Card!` |
          *     | `clientRequestId` | string | The client request id that will be attached to the sms request. This is optional. It can be used for searching/reporting. It's a business-level value that makes sense to your own business. The application does not process it at all, other than for indexing the message. | `9543212` |
          *     | `callbackWhenProcessedFlag` | boolean | Default `false`. When `true`, SMS server will call your callback to report back the status of delivery. You must have an enabled callback in the application settings. | `true` |
@@ -406,6 +406,94 @@ export interface paths {
          *     return `422`, with the problem in `error`.
          */
         get: operations["listSmsCreditSales"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/sender_ids": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Sender Ids
+         * @description This is the API that will return the sender ids that you have registered in the application, so that you know what
+         *     you can send as `fromLabel` when you send an SMS. It is a `GET` request to the path `/sender_ids`.
+         *
+         *     The HTTP Request should have the following headers, as a minimum requirement:
+         *
+         *     ### Request Headers
+         *
+         *     | Name | Value |
+         *     | --- | --- |
+         *     | Accept | application/json |
+         *     | Authorization | Bearer [your API key here] |
+         *
+         *     For the `Authorization` header above, replace the `[your API key here]` with your
+         *     own API key.
+         *
+         *     ### Query Parameters
+         *
+         *     All parameters are optional.
+         *
+         *     | Name | Type | Description |
+         *     | --- | --- | --- |
+         *     | `usable` | string | `true` returns only the sender ids that you can send an SMS from, which are active and confirmed. `false` returns only the others. Omit it for all of them. |
+         *     | `sort` | string | `asc` (default) returns the oldest sender ids first. `desc` returns the newest sender ids first. Sender ids are sorted by the time they were created. |
+         *     | `limit` | integer | The maximum number of sender ids in a page, from `1` to `100`. Defaults to `25`. |
+         *     | `cursor` | string | The `pagination.nextCursor` of the previous page. Omit it for the first page. |
+         *
+         *     A parameter that is sent empty (e.g. `cursor=`) is rejected: leave it out instead.
+         *
+         *     ### Pagination
+         *
+         *     Each response returns at most `limit` sender ids. When there are more, `pagination.hasMore` is `true` and
+         *     `pagination.nextCursor` holds a token for the next page. Send it back as `cursor`, together with the
+         *     same `sort` and `usable`, to get the next page. When `pagination.nextCursor` is `null`, you have reached
+         *     the last page. Treat the cursor as an opaque value: do not build or change it.
+         *
+         *     ### HTTP Response
+         *
+         *     #### Success
+         *
+         *     On successful return of the HTTP request, you will get back a standard HTTP response code with value `200`. It will have
+         *     a body that will be a JSON object encoded as string. The JSON object will have the following structure:
+         *
+         *     | Name | Type | Description |
+         *     | --- | --- | --- |
+         *     | `requestId` | string | Unique identifier of your request. |
+         *     | `timeZone` | string | The IANA time zone of your account, used for the `...InUserTimeZone` timestamps. |
+         *     | `senderIds` | array | The sender ids of this page. Each one is described below. |
+         *     | `pagination.limit` | integer | The maximum number of sender ids in a page: the `limit` you sent, or `25`. |
+         *     | `pagination.sort` | string | The sort of this page: `asc` or `desc`. |
+         *     | `pagination.hasMore` | boolean | `true` when there is another page. |
+         *     | `pagination.nextCursor` | string or null | The `cursor` for the next page, or `null` on the last page. |
+         *
+         *     Each sender id in `senderIds`:
+         *
+         *     | Name | Type | Description |
+         *     | --- | --- | --- |
+         *     | `id` | string | Unique identifier of the sender id. |
+         *     | `label` | string | What the recipients see as the sender. Send it as `fromLabel` when you send an SMS. |
+         *     | `type` | string | `mobile_number` when the `label` has only digits, optionally after a `+`, such as `306972669766`. Otherwise, `text`. |
+         *     | `usable` | boolean | Whether you can send an SMS from it: `true` when it is active and its `confirmationState` is `confirmed`. |
+         *     | `active` | boolean | `false` when it has been deactivated in the application. |
+         *     | `confirmationState` | string | `confirmed`, `pending_confirmation` or `expired`. A `mobile_number` waits for its confirmation with the code that we send to it, and expires when the code is not used in time. A `text` needs no confirmation. |
+         *     | `createdAtUtc` | string | When the sender id was created, as a UTC RFC 3339 timestamp. `sort` orders by this. |
+         *     | `createdAtInUserTimeZone` | string | When the sender id was created, in your account's time zone. |
+         *
+         *     #### Error
+         *
+         *     With regards to error handling, read the corresponding **Errors** section above. Invalid parameters
+         *     return `422`, with the problem in `error`.
+         */
+        get: operations["listSenderIds"];
         put?: never;
         post?: never;
         delete?: never;
@@ -1059,6 +1147,53 @@ export interface components {
             mobileNumber: string;
             status: components["schemas"]["DeliveryStatus"];
         };
+        SenderIdsResponse: {
+            /** @description Unique identifier of your request. */
+            requestId: string;
+            /** @description The IANA time zone of your account, used for the `...InUserTimeZone` timestamps. */
+            timeZone: string;
+            senderIds: components["schemas"]["SenderId"][];
+            pagination: {
+                /** @description The maximum number of sender ids in a page. */
+                limit: number;
+                /** @enum {string} */
+                sort: "asc" | "desc";
+                /** @description `true` when there is another page. */
+                hasMore: boolean;
+                /** @description The `cursor` for the next page, or `null` on the last page. */
+                nextCursor: string | null;
+            };
+        };
+        SenderId: {
+            /** @description Unique identifier of the sender id. */
+            id: string;
+            /** @description What the recipients see as the sender. Send it as `fromLabel` when you send an SMS. */
+            label: string;
+            /**
+             * @description `mobile_number` when the `label` has only digits, optionally after a `+`. Otherwise, `text`.
+             * @enum {string}
+             */
+            type: "text" | "mobile_number";
+            /** @description Whether you can send an SMS from it, because it is active and confirmed. */
+            usable: boolean;
+            /** @description `false` when it has been deactivated in the application. */
+            active: boolean;
+            /**
+             * @description Whether a mobile number has been confirmed with the code that we send to it. A `text` needs no confirmation.
+             * @enum {string}
+             */
+            confirmationState: "confirmed" | "pending_confirmation" | "expired";
+            /**
+             * Format: date-time
+             * @description When the sender id was created, in UTC. `sort` orders by this.
+             */
+            createdAtUtc: string;
+            /**
+             * Format: date-time
+             * @description When the sender id was created, in your account's time zone.
+             */
+            createdAtInUserTimeZone: string;
+        };
         MessagesResponse: {
             /** @description Unique identifier of your request. */
             requestId: string;
@@ -1334,6 +1469,14 @@ export interface components {
         SmsCreditSalesDateTo: string;
         /** @description The `pagination.nextCursor` of the previous page. Send it with the same `sort`, `dateFrom` and `dateTo`. */
         SmsCreditSalesCursor: string;
+        /** @description `true` returns only the sender ids that you can send an SMS from, which are active and confirmed. `false` returns only the others. Omit it for all of them. */
+        SenderIdsUsable: boolean;
+        /** @description `asc` returns the oldest sender ids first, `desc` the newest. Sender ids are sorted by the time they were created. */
+        SenderIdsSort: "asc" | "desc";
+        /** @description The maximum number of sender ids in a page. */
+        SenderIdsLimit: number;
+        /** @description The `pagination.nextCursor` of the previous page. Send it with the same `sort` and `usable`. */
+        SenderIdsCursor: string;
         /** @description `asc` returns the oldest messages first, `desc` the newest. Messages are sorted by the time they were created. */
         MessagesSort: "asc" | "desc";
         /** @description The maximum number of messages in a page. */
@@ -1645,6 +1788,98 @@ export interface operations {
                      *         "resultDescription": "ERROR: dateFrom must be an RFC 3339 date-time with an offset, e.g. 2026-12-01T00:00:00+02:00 (URL-encode + as %2B)"
                      *       },
                      *       "error": "dateFrom must be an RFC 3339 date-time with an offset, e.g. 2026-12-01T00:00:00+02:00 (URL-encode + as %2B)"
+                     *     }
+                     */
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            "5XX": components["responses"]["ServerError"];
+        };
+    };
+    listSenderIds: {
+        parameters: {
+            query?: {
+                /** @description `true` returns only the sender ids that you can send an SMS from, which are active and confirmed. `false` returns only the others. Omit it for all of them. */
+                usable?: components["parameters"]["SenderIdsUsable"];
+                /** @description `asc` returns the oldest sender ids first, `desc` the newest. Sender ids are sorted by the time they were created. */
+                sort?: components["parameters"]["SenderIdsSort"];
+                /** @description The maximum number of sender ids in a page. */
+                limit?: components["parameters"]["SenderIdsLimit"];
+                /** @description The `pagination.nextCursor` of the previous page. Send it with the same `sort` and `usable`. */
+                cursor?: components["parameters"]["SenderIdsCursor"];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /**
+             * @description On successful return of the HTTP request, you will get back a standard HTTP response code with value `200`. It will have
+             *     a body with one page of your sender ids. See the description of the endpoint for the meaning of each property.
+             */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "requestId": "7d6939ec-7213-4bf9-9b41-2902b54cfa71",
+                     *       "timeZone": "Europe/Athens",
+                     *       "senderIds": [
+                     *         {
+                     *           "id": "01a230ac-54d0-7c3a-9b1e-5f0e8a3d2c71",
+                     *           "label": "MyShop",
+                     *           "type": "text",
+                     *           "usable": true,
+                     *           "active": true,
+                     *           "confirmationState": "confirmed",
+                     *           "createdAtUtc": "2026-12-01T08:15:30Z",
+                     *           "createdAtInUserTimeZone": "2026-12-01T10:15:30+02:00"
+                     *         },
+                     *         {
+                     *           "id": "01a235d2-b0d0-7a41-8f02-3c9d1b7e6a55",
+                     *           "label": "306972669766",
+                     *           "type": "mobile_number",
+                     *           "usable": false,
+                     *           "active": true,
+                     *           "confirmationState": "pending_confirmation",
+                     *           "createdAtUtc": "2026-12-02T08:15:30Z",
+                     *           "createdAtInUserTimeZone": "2026-12-02T10:15:30+02:00"
+                     *         }
+                     *       ],
+                     *       "pagination": {
+                     *         "limit": 25,
+                     *         "sort": "asc",
+                     *         "hasMore": false,
+                     *         "nextCursor": null
+                     *       }
+                     *     }
+                     */
+                    "application/json": components["schemas"]["SenderIdsResponse"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            /**
+             * @description One of the parameters is invalid: a `usable` other than `true` or `false`, an unknown `sort`, a `limit` that is
+             *     not a whole number from `1` to `100`, a parameter sent empty, or a `cursor` that is invalid or was issued for
+             *     another `sort`.
+             */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "result": {
+                     *         "username": "john.doe@example.com",
+                     *         "resultCode": "0",
+                     *         "resultDescription": "ERROR: usable must be true or false"
+                     *       },
+                     *       "error": "usable must be true or false"
                      *     }
                      */
                     "application/json": components["schemas"]["ErrorResponse"];

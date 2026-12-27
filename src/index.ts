@@ -26,6 +26,8 @@ export type {
 } from "./callbacks.ts";
 export { MAX_MESSAGES_PAGE_LIMIT } from "./list-messages.ts";
 export type { ListMessagesQuery, Message, MessagesPage } from "./list-messages.ts";
+export { MAX_SENDER_IDS_PAGE_LIMIT } from "./list-sender-ids.ts";
+export type { ListSenderIdsQuery, SenderId, SenderIdsPage } from "./list-sender-ids.ts";
 export type {
   ListSmsCreditSalesQuery,
   SmsCreditSale,

@@ -8,6 +8,13 @@ is tagged in git (e.g. `v1.0.0`).
 
 ## [Unreleased]
 
+### Added
+
+- List the sender ids registered in your account with `listSenderIds()` (`GET /v1/sender_ids`), one page at a time, or
+  loop over every one with `for await (const senderId of client.senderIds(query))`. The `label` of a sender id is what
+  `sendSms()` takes as `fromLabel`. With `usable: true`, you get only the ones that you can send an SMS from, which are
+  active and confirmed.
+
 ## [0.4.0] - 2026-12-27
 
 ### Added

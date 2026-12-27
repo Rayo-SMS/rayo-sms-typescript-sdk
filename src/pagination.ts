@@ -5,7 +5,10 @@ import { toRfc3339 } from "./rfc3339.ts";
 /** The order of a list: `asc` gives the oldest first (the default), `desc` the newest. */
 export type SortOrder = "asc" | "desc";
 
-/** The query parameters every list endpoint takes. */
+/**
+ * The query parameters that the lists share. Sender ids take only `sort` and `cursor` of them, because
+ * they are not filtered by date.
+ */
 export interface ListQuery {
   /** `asc` returns the oldest first (the default), `desc` the newest. */
   sort?: SortOrder | undefined;
@@ -35,7 +38,7 @@ export function toQueryRecord(query: unknown, method: string): Record<string, un
   return query;
 }
 
-/** The fields every list query takes. */
+/** The fields of {@link ListQuery}. */
 export const LIST_QUERY_FIELDS: readonly string[] = ["sort", "dateFrom", "dateTo", "cursor"];
 
 /**
@@ -78,6 +81,16 @@ export function toListParameters(query: Record<string, unknown>): Record<string,
   }
   if (cursor !== undefined) parameters.cursor = toNonEmptyString(cursor, "cursor");
   return parameters;
+}
+
+/** Checks a page's `limit` and returns its query string parameter. */
+export function toLimit(value: unknown, max: number): string {
+  if (typeof value !== "number" || !Number.isInteger(value) || value < 1 || value > max) {
+    throw new RayoSmsInvalidArgumentError(
+      `The 'limit' field must be a whole number from 1 to ${String(max)}.`,
+    );
+  }
+  return String(value);
 }
 
 function toDate(value: unknown, field: string): string {

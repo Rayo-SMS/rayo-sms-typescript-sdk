@@ -41,7 +41,10 @@ export type SmsSchedule = OneOffSchedule | RecurringSchedule;
  * sent or scheduled.
  */
 export interface SendSmsRequest {
-  /** The sender: one of the sender ids registered in your account, active and confirmed. */
+  /**
+   * The sender: the `label` of one of the sender ids registered in your account, active and
+   * confirmed. `listSenderIds({ usable: true })` returns the ones you can use.
+   */
   fromLabel: string;
   /** The message text: not blank, and at most 1000 characters. */
   smsBody: string;
