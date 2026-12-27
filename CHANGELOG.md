@@ -8,6 +8,12 @@ is tagged in git (e.g. `v1.0.0`).
 
 ## [Unreleased]
 
+### Added
+
+- Preview an SMS before you send it with `previewSms()` (`POST /v1/preview_sms`): the parts it needs, its encoding and
+  the credits it costs for one recipient, priced for the country of `toMobileNumber` or, without one, of your account.
+  Nothing is sent and no credits are used. Like the read requests, it is retried automatically.
+
 ## [0.3.1] - 2026-12-25
 
 The API now refuses an SMS or a schedule that it can't send as asked, where it used to answer with a success.

@@ -162,6 +162,85 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/preview_sms": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Previewing the cost of an SMS
+         * @description Tells you how many parts an SMS needs and how many credits it costs for one recipient, before you send it.
+         *     It is a `POST` request to the path `/preview_sms`. Nothing is sent or stored, and no credits are used.
+         *
+         *     The HTTP Request should have the following headers, as a minimum requirement:
+         *
+         *     ### Request Headers
+         *
+         *     | Name | Value |
+         *     | --- | --- |
+         *     | Content-Type | application/json |
+         *     | Accept | application/json |
+         *     | Authorization | Bearer [your API key here] |
+         *
+         *     For the `Authorization` header above, replace the `[your API key here]` with your
+         *     own API key.
+         *
+         *     ### JSON Object Properties
+         *
+         *     | Name | Type | Description | Example |
+         *     | --- | --- | --- | --- |
+         *     | `smsBody` | string | The SMS content. It can't be blank or longer than 1000 characters. | `Your order has shipped.` |
+         *     | `toMobileNumber` | string | Optional. One mobile number, whose country sets the price. If it starts with `+` or `00` and the country code of a country that we don't support, the request is answered with a `422`. Any other number without the country code of a country that we support is taken for one of the country of your account. Without this property, the price is the one for the country of your account. | `306972669766` |
+         *
+         *     ### How an SMS is split into parts
+         *
+         *     | `encoding` | When | One part | More parts |
+         *     | --- | --- | --- | --- |
+         *     | `gsm` | Every character is in the GSM alphabet or can be converted to it, as Greek letters can. | Up to 160 characters | 153 characters each |
+         *     | `unicode` | Any other character, such as an emoji, makes the whole SMS Unicode. | Up to 70 characters | 67 characters each |
+         *
+         *     - In `gsm`, each of the characters `^ { } \ [ ~ ] | €` counts as 2. In `unicode`, most emojis count as 2 or more.
+         *     - We don't change the characters of an SMS of up to 70 characters. In a longer one, Greek letters lose their
+         *       accents, the quotes `«` and `»` are removed, and a few other characters are replaced with similar ones, so
+         *       that it needs fewer parts. `characters` counts the text after these changes.
+         *     - In a `gsm` SMS, small Greek letters arrive as capitals, because the GSM alphabet has only capital ones.
+         *
+         *     The cost is the one that you are charged when you send the same text, as long as prices don't change in the
+         *     meantime. In the rare case that the mobile network operators count the parts differently, you are charged
+         *     for the parts that were actually used.
+         *
+         *     ### HTTP Response
+         *
+         *     #### Success
+         *
+         *     On successful return of the HTTP request, you will get back a standard HTTP response code with value `200`. It will have
+         *     a body that will be a JSON object encoded as string. The JSON object will have the following structure:
+         *
+         *     | Name | Type | Description |
+         *     | --- | --- | --- |
+         *     | `requestId` | string | Unique identifier of your request. |
+         *     | `destinationCountry` | string | The country that the price is for, as an ISO 3166-1 alpha-2 code. |
+         *     | `encoding` | string | `gsm` or `unicode`. |
+         *     | `characters` | integer | The characters that count towards the parts. |
+         *     | `parts` | integer | The number of parts that the SMS needs. |
+         *     | `creditsPerPart` | number | The credits that one part costs in this country. |
+         *     | `credits` | number | The credits that the SMS costs for one recipient. |
+         *
+         *     #### Error
+         *
+         *     With regards to error handling, read the corresponding **Errors** section above.
+         */
+        post: operations["previewSms"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/balance_in_credits": {
         parameters: {
             query?: never;
@@ -842,6 +921,37 @@ export interface components {
             /** @constant */
             error: "Not Found";
         };
+        PreviewSmsRequest: {
+            /**
+             * @description The SMS content. It can't be blank or longer than 1000 characters.
+             * @example Your order has shipped.
+             */
+            smsBody: string;
+            /**
+             * @description One mobile number, whose country sets the price. If it starts with `+` or `00` and the country code of a country that we don't support, the request is answered with a `422`. Without it, the price is the one for the country of your account.
+             * @example 306972669766
+             */
+            toMobileNumber?: string | null;
+        };
+        PreviewSmsResponse: {
+            /** @description Unique identifier of your request. */
+            requestId: string;
+            /** @description The country that the price is for, as an ISO 3166-1 alpha-2 code. */
+            destinationCountry: string;
+            /**
+             * @description How the text is sent. It sets how many characters fit in a part.
+             * @enum {string}
+             */
+            encoding: "gsm" | "unicode";
+            /** @description The characters that count towards the parts. */
+            characters: number;
+            /** @description The number of parts that the SMS needs. */
+            parts: number;
+            /** @description The credits that one part costs in this country. */
+            creditsPerPart: number;
+            /** @description The credits that the SMS costs for one recipient. */
+            credits: number;
+        };
         BalanceResponse: {
             /** @description Unique identifier of your request. */
             request_id: string;
@@ -1321,6 +1431,72 @@ export interface operations {
             400: components["responses"]["BadRequest"];
             401: components["responses"]["Unauthorized"];
             422: components["responses"]["UnprocessableEntity"];
+            "5XX": components["responses"]["ServerError"];
+        };
+    };
+    previewSms: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                /**
+                 * @example {
+                 *       "smsBody": "Your order has shipped.",
+                 *       "toMobileNumber": "306972669766"
+                 *     }
+                 */
+                "application/json": components["schemas"]["PreviewSmsRequest"];
+            };
+        };
+        responses: {
+            /** @description The parts and the cost of the SMS for one recipient. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "requestId": "7d6939ec-7213-4bf9-9b41-2902b54cfa71",
+                     *       "destinationCountry": "GR",
+                     *       "encoding": "gsm",
+                     *       "characters": 23,
+                     *       "parts": 1,
+                     *       "creditsPerPart": 1,
+                     *       "credits": 1
+                     *     }
+                     */
+                    "application/json": components["schemas"]["PreviewSmsResponse"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            /**
+             * @description The `smsBody` is missing, blank or too long, the `toMobileNumber` is not one mobile number or has the country
+             *     code of a country that we don't support, or the body has a property that does not exist.
+             */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "result": {
+                     *         "username": "user1",
+                     *         "resultCode": "0",
+                     *         "resultDescription": "ERROR: To mobile number must be one mobile number"
+                     *       },
+                     *       "error": "To mobile number must be one mobile number"
+                     *     }
+                     */
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
             "5XX": components["responses"]["ServerError"];
         };
     };

@@ -32,6 +32,7 @@ export type {
   SmsCreditSalesPage,
 } from "./list-sms-credit-sales.ts";
 export type { ListQuery, SortOrder } from "./pagination.ts";
+export type { PreviewSmsRequest, PreviewSmsResult } from "./preview-sms.ts";
 export type {
   DeleteScheduleResult,
   ScheduleState,

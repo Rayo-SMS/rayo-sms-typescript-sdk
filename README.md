@@ -2,9 +2,9 @@
 
 Official TypeScript and JavaScript SDK for the Rayo SMS Gateway API.
 
-Send an SMS now or schedule it, once or repeatedly; delete, disable and enable a schedule; check an
-SMS's delivery status and your balance; list your sent messages and credit orders; and verify the
-delivery status callbacks the API sends you.
+Send an SMS now or schedule it, once or repeatedly; preview how many parts it needs and what it costs;
+delete, disable and enable a schedule; check an SMS's delivery status and your balance; list your sent
+messages and credit orders; and verify the delivery status callbacks the API sends you.
 
 > **Version 0.x.** The SDK covers the whole public API, but until 1.0 a minor version (0.2, 0.3...)
 > may still change its interface. Every change is listed in the [changelog](CHANGELOG.md).
@@ -58,13 +58,13 @@ const { smsServerRequestId } = await client.sendSms({
 
 CommonJS works the same way: `const { RayoSmsClient } = require("@rayo-sms/sdk");`.
 
-| Option       | Description                                                                                                                                                                 |
-| ------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `apiKey`     | Required. Your API key. A leading `Bearer ` is ignored.                                                                                                                     |
-| `baseUrl`    | Required. `https://<base-url>`, with or without the `/v1` path. Plain `http` only for local development hosts (`localhost`, `*.localhost`, `*.test`, `127.0.0.1`, `[::1]`). |
-| `timeoutMs`  | How long to wait for each response, in milliseconds, up to `2147483647` (about 24.8 days). Defaults to `10000`.                                                             |
-| `fetch`      | A `fetch` to use instead of the runtime's, for example to go through a proxy.                                                                                               |
-| `maxRetries` | How many times to retry a read request that failed with a connection error, a timeout, `429` or a `5xx`: `0` to `10`. Defaults to `2`. Sends are never retried.             |
+| Option       | Description                                                                                                                                                                  |
+| ------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `apiKey`     | Required. Your API key. A leading `Bearer ` is ignored.                                                                                                                      |
+| `baseUrl`    | Required. `https://<base-url>`, with or without the `/v1` path. Plain `http` only for local development hosts (`localhost`, `*.localhost`, `*.test`, `127.0.0.1`, `[::1]`).  |
+| `timeoutMs`  | How long to wait for each response, in milliseconds, up to `2147483647` (about 24.8 days). Defaults to `10000`.                                                              |
+| `fetch`      | A `fetch` to use instead of the runtime's, for example to go through a proxy.                                                                                                |
+| `maxRetries` | How many times to retry a read request or a preview that failed with a connection error, a timeout, `429` or a `5xx`: `0` to `10`. Defaults to `2`. Sends are never retried. |
 
 ## Sending an SMS (`POST /v1/send_sms`)
 
@@ -117,6 +117,48 @@ it: see [Errors](#errors).
   smsRequestScheduleId: null, // the schedule's id when scheduled
 }
 ```
+
+## Previewing the cost of an SMS (`POST /v1/preview_sms`)
+
+Find out how many parts a text needs, and how many credits it costs for one recipient, before you send
+it. Nothing is sent or stored, and no credits are used:
+
+```ts
+const preview = await client.previewSms({
+  smsBody: "Your order has shipped.",
+  toMobileNumber: "306900000001", // optional: its country sets the price
+});
+```
+
+```ts
+{
+  requestId: "7d6939ec-7213-4bf9-9b41-2902b54cfa71",
+  destinationCountry: "GR", // the country of the price
+  encoding: "gsm", // or "unicode"
+  characters: 23,
+  parts: 1,
+  creditsPerPart: 1,
+  credits: 1, // parts × creditsPerPart, for one recipient
+}
+```
+
+Without `toMobileNumber`, the price is the one for the country of your account. Give one number at most:
+the API answers with a `422` to a list, and to a number that starts with `+` or `00` and has the country
+code of a country that is not supported.
+
+| `encoding` | When                                                                                    | One part             | More parts          |
+| ---------- | --------------------------------------------------------------------------------------- | -------------------- | ------------------- |
+| `gsm`      | Every character is in the GSM alphabet or can be converted to it, as Greek letters can. | Up to 160 characters | 153 characters each |
+| `unicode`  | Any other character, such as an emoji, makes the whole SMS Unicode.                     | Up to 70 characters  | 67 characters each  |
+
+- `characters` can differ from the length of your text. In `gsm`, each of `^ { } \ [ ~ ] | €` counts as
+  2; in `unicode`, most emojis count as 2 or more.
+- In a text of more than 70 characters, the API removes the accents of Greek letters and the quotes `«`
+  and `»`, and replaces a few other characters with similar ones, so that it needs fewer parts.
+- In a `gsm` SMS, small Greek letters arrive as capitals.
+- Sending the same text costs what the preview says, unless prices change in the meantime. In the rare
+  case that the mobile network operators count the parts differently, you pay for the parts that were
+  used.
 
 ## Scheduling an SMS
 
@@ -445,10 +487,11 @@ try {
 
 ### Retries
 
-Read requests, such as `checkStatus()`, `getBalance()` and every page of a list, are retried automatically when they fail
-with a connection error, a timeout, `429` or a `5xx`: twice by default (set `maxRetries` to change
-it). The client waits about 0.5 s before the first retry and twice as long before each further one,
-or as long as the API's `Retry-After` header asks, up to a minute.
+Read requests, such as `checkStatus()`, `getBalance()` and every page of a list, and `previewSms()`,
+which changes nothing either, are retried automatically when they fail with a connection error, a
+timeout, `429` or a `5xx`: twice by default (set `maxRetries` to change it). The client waits about
+0.5 s before the first retry and twice as long before each further one, or as long as the API's
+`Retry-After` header asks, up to a minute.
 
 `sendSms()` is never retried. A send that timed out or failed with a `5xx` may still have been
 accepted, and sending it again could deliver the SMS twice. Give every SMS a `clientRequestId`, and

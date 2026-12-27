@@ -117,6 +117,21 @@ describe("retries of read requests", () => {
     expect(requests).toHaveLength(2);
   });
 
+  it("retries a preview, which changes nothing although it is a POST", async () => {
+    const preview = { parts: 1, credits: 1 };
+    const { fetch, requests } = sequence(
+      json(503, {}),
+      new TypeError("fetch failed"),
+      json(200, preview),
+    );
+    const result = settle(clientWith(fetch).previewSms({ smsBody: "Hi" }));
+    await vi.runAllTimersAsync();
+
+    expect(await result).toEqual(preview);
+    expect(requests.map((request) => request.method)).toEqual(["POST", "POST", "POST"]);
+    expect(await requests[2]?.json()).toEqual({ smsBody: "Hi" });
+  });
+
   it("retries a timeout, and gives up with a timeout error", async () => {
     let calls = 0;
     const fetch: typeof globalThis.fetch = (_input, init) => {

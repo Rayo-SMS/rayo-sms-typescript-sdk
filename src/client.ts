@@ -28,6 +28,12 @@ import {
 } from "./list-sms-credit-sales.ts";
 import { paginate, toQueryRecord } from "./pagination.ts";
 import {
+  type PreviewSmsRequest,
+  type PreviewSmsResult,
+  toPreviewSmsBody,
+  toPreviewSmsResult,
+} from "./preview-sms.ts";
+import {
   type DeleteScheduleResult,
   type ScheduleStateChangeResult,
   toDeleteScheduleResult,
@@ -86,9 +92,9 @@ export interface RayoSmsClientOptions {
    */
   fetch?: typeof fetch | undefined;
   /**
-   * How many times to retry a read request (such as `checkStatus()` or `getBalance()`) that failed
-   * with a connection error, a timeout, `429` or a `5xx`, from 0 to {@link MAX_RETRIES}. Defaults
-   * to 2. The client waits longer before each retry, or as long as the API's `Retry-After` header
+   * How many times to retry a read request (such as `checkStatus()` or `getBalance()`) or a
+   * `previewSms()` that failed with a connection error, a timeout, `429` or a `5xx`, from 0 to
+   * {@link MAX_RETRIES}. Defaults to 2. The client waits longer before each retry, or as long as the API's `Retry-After` header
    * says. Sends and changes to schedules are never retried.
    */
   maxRetries?: number | undefined;
@@ -192,6 +198,40 @@ export class RayoSmsClient {
       retry: false,
     });
     return toSendSmsResult(status, data);
+  }
+
+  /**
+   * Returns how many parts an SMS needs and how many credits it costs for one recipient, before you
+   * send it (`POST /v1/preview_sms`). Nothing is sent or stored, and no credits are used.
+   *
+   * ```ts
+   * const { parts, credits } = await client.previewSms({
+   *   smsBody: "Your order has shipped.",
+   *   toMobileNumber: "306900000001",
+   * });
+   * ```
+   *
+   * The price is the one of the country of `toMobileNumber`, or of your account's country without
+   * it. It is what the same text costs when you send it, unless prices change in the meantime or, in
+   * rare cases, the mobile network operators count its parts differently.
+   *
+   * @throws {RayoSmsInvalidArgumentError} The request is incomplete or malformed; nothing was sent.
+   * @throws {RayoSmsApiError} `422` for a text that is too long or a `toMobileNumber` that is not one
+   *   mobile number of a supported country (its `error` says which), or `401` for the API key.
+   * @throws {RayoSmsConnectionError} No response arrived, even after the retries.
+   */
+  async previewSms(
+    request: PreviewSmsRequest,
+    options?: RequestOptions,
+  ): Promise<PreviewSmsResult> {
+    const { status, data } = await this.#request({
+      method: "POST",
+      path: "preview_sms",
+      body: toPreviewSmsBody(request),
+      signal: options?.signal,
+      retry: true,
+    });
+    return toPreviewSmsResult(status, data);
   }
 
   /**
