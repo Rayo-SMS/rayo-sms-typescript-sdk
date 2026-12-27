@@ -18,6 +18,10 @@ import {
  * `null` only for some SMS sent before June 2016. `message` and `masked` are there only when the
  * query set `returnMessageContent`.
  *
+ * `senderId` is the label that the SMS was sent from, as you gave it in `fromLabel`. To find its
+ * `SenderId`, compare it with the `label`, not with the `id`, and ignore the letter case, as the API
+ * does.
+ *
  * A number that the API can't send to is listed too, as a `failure` that costs no credits: its
  * `mobileNumber` is the one you gave, without spaces and punctuation, and `errorDescription` has the
  * reason.

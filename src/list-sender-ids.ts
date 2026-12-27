@@ -12,6 +12,10 @@ import {
  * One sender id registered in your account. Its `label`, not its `id`, is what you give `sendSms()`
  * as `fromLabel`, and what the recipients see as the sender. You can send an SMS from it only when it
  * is `usable`: `active`, and with a `confirmationState` of `confirmed`.
+ *
+ * The `senderId` of a listed message and of a delivery status callback is a label too, as it was given
+ * in `fromLabel`: compare it with the `label`, not with the `id`, and ignore the letter case, as the
+ * API does.
  */
 export type SenderId = components["schemas"]["SenderId"];
 

@@ -330,6 +330,9 @@ A message's `id` is the `internalSmsOutDeliveryId` of `checkStatus()` and of the
 callback. Every timestamp comes twice, in UTC (`createdAtUtc`) and in your account's time zone
 (`createdAtInUserTimeZone`, with the page's `timeZone`).
 
+A message's `senderId` is the label that it was sent from, not the `id` of a sender id: see
+[Matching messages to sender ids](#matching-messages-to-sender-ids).
+
 ## Listing credit orders (`GET /v1/sms_credit_sales`)
 
 The same way, with `smsCreditSales()` to loop over every order and `listSmsCreditSales()` for one
@@ -377,6 +380,20 @@ Each sender id has:
 | `active`                                  | `false` when it has been deactivated in the web application.                                                                                                                                             |
 | `confirmationState`                       | `confirmed`, `pending_confirmation` or `expired`. A `mobile_number` has to be confirmed with the code that is sent to it, and expires when the code is not used in time. A `text` needs no confirmation. |
 | `createdAtUtc`, `createdAtInUserTimeZone` | When it was created, in UTC and in your account's time zone.                                                                                                                                             |
+
+### Matching messages to sender ids
+
+The `senderId` of a listed message and of a delivery status callback is the label that the SMS was sent
+from, as you gave it in `fromLabel`. Compare it with the `label` of a sender id, not with its `id`, and
+ignore the letter case, as the API does: it accepts the `fromLabel` `MYSHOP` for the sender id
+`MyShop`, and the `senderId` of that SMS is `MYSHOP`.
+
+```ts
+// senderIds: the sender ids you listed, in an array
+const sender = senderIds.find(
+  ({ label }) => label.toLowerCase() === message.senderId.toLowerCase(),
+);
+```
 
 ## Receiving delivery status callbacks
 
@@ -480,6 +497,8 @@ app.post("/sms/callback", express.raw({ type: "application/json" }), async (req,
   in sync, set `maxAgeSeconds` to allow more, or set it to `null` to turn the check off.
 - **Changing the signing secret** needs a second callback if you don't want to reject any updates: see
   [below](#changing-a-signing-secret).
+- **The `senderId`** of an update is the label that the SMS was sent from, not the `id` of a sender id:
+  see [Matching messages to sender ids](#matching-messages-to-sender-ids).
 - An update can arrive more than once, and updates can arrive out of order: compare
   `lastStatusUpdatedTimestampUtc` before you overwrite a newer status with an older one.
 - **A signed update the SDK cannot read**, such as one with a `status` newer than your SDK version,
