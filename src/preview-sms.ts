@@ -1,10 +1,16 @@
 import { RayoSmsApiError, RayoSmsInvalidArgumentError } from "./errors.ts";
 import type { components } from "./generated/openapi.ts";
 import { isRecord } from "./is-record.ts";
+import { rejectUnknownFields } from "./pagination.ts";
 
 type ApiPreviewSmsRequest = components["schemas"]["PreviewSmsRequest"];
 
-/** The SMS that {@link RayoSmsClient.previewSms} counts and prices. */
+const PREVIEW_FIELDS: readonly string[] = ["smsBody", "toMobileNumber"];
+
+/**
+ * The SMS that {@link RayoSmsClient.previewSms} counts and prices. The SDK rejects any other field,
+ * such as `toGroup`, because the price would not be the one you expect.
+ */
 export interface PreviewSmsRequest {
   /** The message text: not blank, and at most 1000 characters. */
   smsBody: string;
@@ -34,6 +40,7 @@ export function toPreviewSmsBody(request: PreviewSmsRequest): ApiPreviewSmsReque
   if (!isRecord(input)) {
     throw new RayoSmsInvalidArgumentError("previewSms() needs a request object.");
   }
+  rejectUnknownFields(input, PREVIEW_FIELDS, "preview");
   const { smsBody, toMobileNumber } = input;
   if (typeof smsBody !== "string" || smsBody.trim() === "") {
     throw new RayoSmsInvalidArgumentError("The 'smsBody' field is required.");

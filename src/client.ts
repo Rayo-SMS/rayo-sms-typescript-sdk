@@ -219,7 +219,8 @@ export class RayoSmsClient {
    * it. It is what the same text costs when you send it, unless prices change in the meantime or, in
    * rare cases, the mobile network operators count its parts differently.
    *
-   * @throws {RayoSmsInvalidArgumentError} The request is incomplete or malformed; nothing was sent.
+   * @throws {RayoSmsInvalidArgumentError} The request is incomplete or malformed, or has a field that
+   *   a preview does not take, such as `toGroup`; nothing was sent.
    * @throws {RayoSmsApiError} `422` for a text that is too long or a `toMobileNumber` that is not one
    *   mobile number of a supported country (its `error` says which), or `401` for the API key.
    * @throws {RayoSmsConnectionError} No response arrived, even after the retries.

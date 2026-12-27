@@ -65,15 +65,24 @@ describe("previewSms", () => {
     });
   });
 
-  it("sends only the text and the number of a request made for sendSms()", async () => {
-    expect(
-      await sentBody({
-        fromLabel: "MyShop",
-        smsBody: "Hi",
-        toMobileNumber: MOBILE_NUMBER,
-        clientRequestId: "order-1001",
-      }),
-    ).toEqual({ smsBody: "Hi", toMobileNumber: MOBILE_NUMBER });
+  it.each([
+    ["a group", { toGroup: "VIP" }, "toGroup"],
+    ["a misspelled mobile number", { mobileNumber: MOBILE_NUMBER }, "mobileNumber"],
+    ["a field of sendSms()", { toMobileNumber: MOBILE_NUMBER, fromLabel: "MyShop" }, "fromLabel"],
+    ["an unknown field that is undefined", { toGroup: undefined }, "toGroup"],
+  ])("rejects %s without calling the API", async (_case, fields, unknown) => {
+    const { fetch, requests } = fakeFetch(() => json(200, PREVIEW));
+    const request = { smsBody: "Hi", ...fields };
+    const error = await clientWith(fetch)
+      .previewSms(request)
+      .catch((caught: unknown) => caught);
+
+    expect(error).toBeInstanceOf(RayoSmsInvalidArgumentError);
+    expect(error).toHaveProperty(
+      "message",
+      `The preview has no '${unknown}' field. It takes smsBody, toMobileNumber.`,
+    );
+    expect(requests).toHaveLength(0);
   });
 
   it.each([

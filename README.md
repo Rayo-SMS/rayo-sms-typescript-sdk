@@ -155,7 +155,9 @@ const preview = await client.previewSms({
 ```
 
 Without `toMobileNumber`, the price is the one for the country of your account. Give one number at most:
-the API answers with a `422` to a list, and to a number that `sendSms()` can't send to.
+the API answers with a `422` to a list, and to a number that `sendSms()` can't send to. The SDK rejects
+any other field, such as `toGroup`, before it calls the API, so give it only these two and not a whole
+`sendSms()` request.
 
 | `encoding` | When                                                                                    | One part             | More parts          |
 | ---------- | --------------------------------------------------------------------------------------- | -------------------- | ------------------- |

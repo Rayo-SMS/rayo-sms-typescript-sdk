@@ -12,7 +12,8 @@ is tagged in git (e.g. `v1.0.0`).
 
 - Preview an SMS before you send it with `previewSms()` (`POST /v1/preview_sms`): the parts it needs, its encoding and
   the credits it costs for one recipient, priced for the country of `toMobileNumber` or, without one, of your account.
-  Nothing is sent and no credits are used. Like the read requests, it is retried automatically.
+  Nothing is sent and no credits are used. Like the read requests, it is retried automatically. The SDK rejects any other
+  field, such as `toGroup`, with `RayoSmsInvalidArgumentError`.
 
 ### Changed
 
