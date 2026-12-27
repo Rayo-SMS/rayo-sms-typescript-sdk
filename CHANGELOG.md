@@ -8,6 +8,8 @@ is tagged in git (e.g. `v1.0.0`).
 
 ## [Unreleased]
 
+## [0.5.0] - 2026-12-27
+
 ### Added
 
 - List the sender ids registered in your account with `listSenderIds()` (`GET /v1/sender_ids`), one page at a time, or
@@ -151,7 +153,8 @@ The first release: the whole public API of the SMS Gateway.
 - The API's request, response and delivery status callback types, generated from its OpenAPI spec and exported as
   `paths`, `operations`, `components` and `webhooks`.
 
-[Unreleased]: https://github.com/Rayo-SMS/rayo-sms-typescript-sdk/compare/v0.4.0...HEAD
+[Unreleased]: https://github.com/Rayo-SMS/rayo-sms-typescript-sdk/compare/v0.5.0...HEAD
+[0.5.0]: https://github.com/Rayo-SMS/rayo-sms-typescript-sdk/compare/v0.4.0...v0.5.0
 [0.4.0]: https://github.com/Rayo-SMS/rayo-sms-typescript-sdk/compare/v0.3.1...v0.4.0
 [0.3.1]: https://github.com/Rayo-SMS/rayo-sms-typescript-sdk/compare/v0.3.0...v0.3.1
 [0.3.0]: https://github.com/Rayo-SMS/rayo-sms-typescript-sdk/compare/v0.2.0...v0.3.0
