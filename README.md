@@ -4,7 +4,7 @@ Official TypeScript and JavaScript SDK for the Rayo SMS Gateway API.
 
 Send an SMS now or schedule it, once or repeatedly; preview how many parts it needs and what it costs;
 delete, disable and enable a schedule; check an SMS's delivery status and your balance; list your sent
-messages and credit orders; and verify the delivery status callbacks the API sends you.
+messages, credit orders and sender ids; and verify the delivery status callbacks the API sends you.
 
 > **Version 0.x.** The SDK covers the whole public API, but until 1.0 a minor version (0.2, 0.3...)
 > may still change its interface. Every change is listed in the [changelog](CHANGELOG.md).
@@ -81,7 +81,7 @@ const result = await client.sendSms({
 
 | Field                       | Description                                                                                                                                                                                                                     |
 | --------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `fromLabel`                 | Required. One of the sender ids registered in your account. It must be active and confirmed.                                                                                                                                    |
+| `fromLabel`                 | Required. The `label` of one of the sender ids registered in your account. It must be active and confirmed: see [Listing sender ids](#listing-sender-ids-get-v1sender_ids).                                                     |
 | `smsBody`                   | Required. The message text, sent exactly as given: at most 1000 characters.                                                                                                                                                     |
 | `toMobileNumber`            | Mobile numbers in international format, without `+` or `00`: one, several separated by `;` or `,`, or an array. The API also takes new lines and spaces as separators, but spaces only when the numbers have no spaces in them. |
 | `toGroup`                   | Names of your contact groups: one, several separated by `;`, or an array. Give it, `toMobileNumber`, or both. Each name must be one of your groups.                                                                             |
@@ -330,6 +330,9 @@ A message's `id` is the `internalSmsOutDeliveryId` of `checkStatus()` and of the
 callback. Every timestamp comes twice, in UTC (`createdAtUtc`) and in your account's time zone
 (`createdAtInUserTimeZone`, with the page's `timeZone`).
 
+A message's `senderId` is the label that it was sent from, not the `id` of a sender id: see
+[Matching messages to sender ids](#matching-messages-to-sender-ids).
+
 ## Listing credit orders (`GET /v1/sms_credit_sales`)
 
 The same way, with `smsCreditSales()` to loop over every order and `listSmsCreditSales()` for one
@@ -342,6 +345,54 @@ for await (const sale of client.smsCreditSales({ dateFrom: new Date("2026-01-01T
   credits += sale.numberOfCredits;
   console.log(sale.soldAtInUserTimeZone, sale.amountPaid, sale.currency, sale.paymentMethod);
 }
+```
+
+## Listing sender ids (`GET /v1/sender_ids`)
+
+List the sender ids registered in your account, for example to let your users choose the sender of an
+SMS. With `usable: true`, you get only the ones that you can send from. Use `senderIds()` to loop over
+every one, or `listSenderIds()` for one page:
+
+```ts
+const labels: string[] = [];
+for await (const senderId of client.senderIds({ usable: true })) {
+  labels.push(senderId.label); // what sendSms() takes as fromLabel
+}
+```
+
+Every field of the query is optional:
+
+| Field    | Description                                                                                                                 |
+| -------- | --------------------------------------------------------------------------------------------------------------------------- |
+| `usable` | `true` returns only the sender ids that are active and confirmed, `false` only the others. Without it, you get all of them. |
+| `sort`   | `asc` (the default) returns the oldest first, `desc` the newest, by when they were created.                                 |
+| `limit`  | The most sender ids in a page: `1` to `100`. Defaults to `25`.                                                              |
+| `cursor` | The previous page's `pagination.nextCursor`.                                                                                |
+
+Each sender id has:
+
+| Field                                     | Description                                                                                                                                                                                              |
+| ----------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `id`                                      | Its unique id. `sendSms()` doesn't take it: give it the `label`.                                                                                                                                         |
+| `label`                                   | What the recipients see as the sender.                                                                                                                                                                   |
+| `type`                                    | `mobile_number` when the `label` has only digits, optionally after a `+`. Otherwise, `text`.                                                                                                             |
+| `usable`                                  | Whether you can send an SMS from it: `true` when it is `active` and its `confirmationState` is `confirmed`.                                                                                              |
+| `active`                                  | `false` when it has been deactivated in the web application.                                                                                                                                             |
+| `confirmationState`                       | `confirmed`, `pending_confirmation` or `expired`. A `mobile_number` has to be confirmed with the code that is sent to it, and expires when the code is not used in time. A `text` needs no confirmation. |
+| `createdAtUtc`, `createdAtInUserTimeZone` | When it was created, in UTC and in your account's time zone.                                                                                                                                             |
+
+### Matching messages to sender ids
+
+The `senderId` of a listed message and of a delivery status callback is the label that the SMS was sent
+from, as you gave it in `fromLabel`. Compare it with the `label` of a sender id, not with its `id`, and
+ignore the letter case, as the API does: it accepts the `fromLabel` `MYSHOP` for the sender id
+`MyShop`, and the `senderId` of that SMS is `MYSHOP`.
+
+```ts
+// senderIds: the sender ids you listed, in an array
+const sender = senderIds.find(
+  ({ label }) => label.toLowerCase() === message.senderId.toLowerCase(),
+);
 ```
 
 ## Receiving delivery status callbacks
@@ -446,6 +497,8 @@ app.post("/sms/callback", express.raw({ type: "application/json" }), async (req,
   in sync, set `maxAgeSeconds` to allow more, or set it to `null` to turn the check off.
 - **Changing the signing secret** needs a second callback if you don't want to reject any updates: see
   [below](#changing-a-signing-secret).
+- **The `senderId`** of an update is the label that the SMS was sent from, not the `id` of a sender id:
+  see [Matching messages to sender ids](#matching-messages-to-sender-ids).
 - An update can arrive more than once, and updates can arrive out of order: compare
   `lastStatusUpdatedTimestampUtc` before you overwrite a newer status with an older one.
 - **A signed update the SDK cannot read**, such as one with a `status` newer than your SDK version,
@@ -537,7 +590,8 @@ reason:
 await client.sendSms(request, { signal: AbortSignal.timeout(3_000) });
 ```
 
-The signal given to `messages()` or `smsCreditSales()` cancels the whole loop, whichever page it is on.
+The signal given to `messages()`, `smsCreditSales()` or `senderIds()` cancels the whole loop, whichever
+page it is on.
 
 ## Contributing
 

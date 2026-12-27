@@ -20,6 +20,13 @@ import {
   toMessagesPage,
 } from "./list-messages.ts";
 import {
+  type ListSenderIdsQuery,
+  type SenderId,
+  type SenderIdsPage,
+  toListSenderIdsParameters,
+  toSenderIdsPage,
+} from "./list-sender-ids.ts";
+import {
   type ListSmsCreditSalesQuery,
   type SmsCreditSale,
   type SmsCreditSalesPage,
@@ -405,6 +412,60 @@ export class RayoSmsClient {
   }
 
   /**
+   * Returns one page of the sender ids registered in your account (`GET /v1/sender_ids`): the oldest
+   * first, 25 to a page, unless the query says otherwise. The `label` of a sender id is what
+   * `sendSms()` takes as `fromLabel`.
+   *
+   * ```ts
+   * const page = await client.listSenderIds({ usable: true, limit: 100 });
+   * const labels = page.senderIds.map((senderId) => senderId.label);
+   * ```
+   *
+   * With `usable: true`, you get only the ones that you can send an SMS from, which are active and
+   * confirmed. To get the next page, call it again with the same query and the page's
+   * `pagination.nextCursor` as `cursor`. {@link RayoSmsClient.senderIds} does this for you.
+   *
+   * @throws {RayoSmsInvalidArgumentError} The query is malformed; nothing was sent.
+   * @throws {RayoSmsApiError} `422` for a query the API rejects, such as a cursor of another `sort`,
+   *   or `401` for the API key.
+   * @throws {RayoSmsConnectionError} No response arrived, even after the retries.
+   */
+  async listSenderIds(
+    query?: ListSenderIdsQuery,
+    options?: RequestOptions,
+  ): Promise<SenderIdsPage> {
+    const parameters = toListSenderIdsParameters(toQueryRecord(query, "listSenderIds"));
+    return this.#listSenderIds(parameters, options?.signal);
+  }
+
+  /**
+   * Yields every sender id that matches the query, fetching the pages (`GET /v1/sender_ids`) one at a
+   * time, only as the loop needs them. Stopping the loop early fetches no further page.
+   *
+   * ```ts
+   * for await (const senderId of client.senderIds({ usable: true })) {
+   *   console.log(senderId.label);
+   * }
+   * ```
+   *
+   * The query is checked at once: a malformed one throws a {@link RayoSmsInvalidArgumentError}
+   * before anything is fetched. A failed page rejects the loop with the error of that page, after
+   * the retries. `options.signal` cancels the whole iteration.
+   */
+  senderIds(query?: ListSenderIdsQuery, options?: RequestOptions): AsyncGenerator<SenderId, void> {
+    const { cursor, ...parameters } = toListSenderIdsParameters(toQueryRecord(query, "senderIds"));
+    const signal = options?.signal;
+    return paginate(
+      async (next) => {
+        const page = await this.#listSenderIds(withCursor(parameters, next), signal);
+        return { items: page.senderIds, nextCursor: page.pagination.nextCursor };
+      },
+      cursor,
+      signal,
+    );
+  }
+
+  /**
    * Deletes a schedule that has not sent any SMS yet (`DELETE /v1/sms_request_schedules/{id}`). The
    * id is the `smsRequestScheduleId` that `sendSms()` returned, or that a listed message has.
    *
@@ -517,6 +578,20 @@ export class RayoSmsClient {
       retry: true,
     });
     return toSmsCreditSalesPage(status, data);
+  }
+
+  async #listSenderIds(
+    parameters: Record<string, string>,
+    signal: AbortSignal | undefined,
+  ): Promise<SenderIdsPage> {
+    const { status, data } = await this.#request({
+      method: "GET",
+      path: "sender_ids",
+      query: parameters,
+      signal,
+      retry: true,
+    });
+    return toSenderIdsPage(status, data);
   }
 
   /**

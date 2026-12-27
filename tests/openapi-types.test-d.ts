@@ -8,6 +8,8 @@ import type {
   PreviewSmsResult,
   ScheduleState,
   ScheduleStateChangeResult,
+  SenderId,
+  SenderIdsPage,
   SmsCreditSale,
   SmsDeliveryStatus,
   components,
@@ -34,6 +36,7 @@ describe("generated OpenAPI types", () => {
     expectTypeOf<paths>().toHaveProperty("/v1/balance_in_credits");
     expectTypeOf<paths>().toHaveProperty("/v1/messages");
     expectTypeOf<paths>().toHaveProperty("/v1/sms_credit_sales");
+    expectTypeOf<paths>().toHaveProperty("/v1/sender_ids");
     expectTypeOf<paths>().toHaveProperty("/v1/sms_request_schedules/{id}");
     expectTypeOf<paths>().toHaveProperty("/v1/sms_request_schedules/{id}/disable");
     expectTypeOf<paths>().toHaveProperty("/v1/sms_request_schedules/{id}/enable");
@@ -63,6 +66,16 @@ describe("generated OpenAPI types", () => {
     expectTypeOf<SmsCreditSale["sourceSmsCreditSaleId"]>().toEqualTypeOf<
       string | null | undefined
     >();
+  });
+
+  it("describe a sender id", () => {
+    expectTypeOf<SenderId["label"]>().toEqualTypeOf<string>();
+    expectTypeOf<SenderId["type"]>().toEqualTypeOf<"text" | "mobile_number">();
+    expectTypeOf<SenderId["usable"]>().toEqualTypeOf<boolean>();
+    expectTypeOf<SenderId["confirmationState"]>().toEqualTypeOf<
+      "confirmed" | "pending_confirmation" | "expired"
+    >();
+    expectTypeOf<SenderIdsPage["pagination"]["nextCursor"]>().toEqualTypeOf<string | null>();
   });
 
   it("describe the answers to deleting, disabling and enabling a schedule", () => {

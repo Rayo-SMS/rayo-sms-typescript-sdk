@@ -132,6 +132,16 @@ describe("retries of read requests", () => {
     expect(await requests[2]?.json()).toEqual({ smsBody: "Hi" });
   });
 
+  it("retries a page of sender ids", async () => {
+    const page = { senderIds: [], pagination: { nextCursor: null } };
+    const { fetch, requests } = sequence(json(503, {}), json(200, page));
+    const result = settle(clientWith(fetch).listSenderIds());
+    await vi.runAllTimersAsync();
+
+    expect(await result).toEqual(page);
+    expect(requests).toHaveLength(2);
+  });
+
   it("retries a timeout, and gives up with a timeout error", async () => {
     let calls = 0;
     const fetch: typeof globalThis.fetch = (_input, init) => {

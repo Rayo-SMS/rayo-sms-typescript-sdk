@@ -6,6 +6,7 @@ import {
   LIST_QUERY_FIELDS,
   type ListQuery,
   rejectUnknownFields,
+  toLimit,
   toListParameters,
   toNonEmptyString,
 } from "./pagination.ts";
@@ -16,6 +17,10 @@ import {
  * `smsRequestScheduleId` is `null` for an SMS not sent by a schedule, and `smsServerRequestId` is
  * `null` only for some SMS sent before June 2016. `message` and `masked` are there only when the
  * query set `returnMessageContent`.
+ *
+ * `senderId` is the label that the SMS was sent from, as you gave it in `fromLabel`. To find its
+ * `SenderId`, compare it with the `label`, not with the `id`, and ignore the letter case, as the API
+ * does.
  *
  * A number that the API can't send to is listed too, as a `failure` that costs no credits: its
  * `mobileNumber` is the one you gave, without spaces and punctuation, and `errorDescription` has the
@@ -78,19 +83,7 @@ export function toListMessagesParameters(query: Record<string, unknown>): Record
     returnMessageContent,
   } = query;
 
-  if (limit !== undefined) {
-    if (
-      typeof limit !== "number" ||
-      !Number.isInteger(limit) ||
-      limit < 1 ||
-      limit > MAX_MESSAGES_PAGE_LIMIT
-    ) {
-      throw new RayoSmsInvalidArgumentError(
-        `The 'limit' field must be a whole number from 1 to ${String(MAX_MESSAGES_PAGE_LIMIT)}.`,
-      );
-    }
-    parameters.limit = String(limit);
-  }
+  if (limit !== undefined) parameters.limit = toLimit(limit, MAX_MESSAGES_PAGE_LIMIT);
   if (status !== undefined) parameters.status = toStatuses(status).join(",");
   if (mobileNumber !== undefined) {
     if (typeof mobileNumber !== "string" || !/^\+?[0-9]{1,50}$/.test(mobileNumber)) {

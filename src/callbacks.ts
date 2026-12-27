@@ -10,6 +10,10 @@ import { isRecord } from "./is-record.ts";
  * `errorDescription` is there only when the API recorded one. For a number that the API can't send to,
  * `status` is `failure`, and `mobileNumber` is the one you gave, without spaces and punctuation.
  *
+ * `senderId` is the label that the SMS was sent from, as you gave it in `fromLabel`. To find its
+ * `SenderId`, compare it with the `label`, not with the `id`, and ignore the letter case, as the API
+ * does.
+ *
  * The API leaves out every blank value. `smsServerRequestId` is typed as always there, but it is
  * missing for an SMS sent before June 2016 (whose listed message has `smsServerRequestId: null`):
  * check it before you use it, if your account is that old. `parseDeliveryStatusCallback()` checks
