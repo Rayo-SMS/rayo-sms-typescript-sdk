@@ -5,6 +5,7 @@ import type {
   DeliveryStatusCallback,
   Message,
   MessagesPage,
+  PreviewSmsResult,
   ScheduleState,
   ScheduleStateChangeResult,
   SmsCreditSale,
@@ -28,6 +29,7 @@ describe("generated OpenAPI types", () => {
 
   it("cover every endpoint the SDK will call", () => {
     expectTypeOf<paths>().toHaveProperty("/v1/send_sms");
+    expectTypeOf<paths>().toHaveProperty("/v1/preview_sms");
     expectTypeOf<paths>().toHaveProperty("/v1/check_status");
     expectTypeOf<paths>().toHaveProperty("/v1/balance_in_credits");
     expectTypeOf<paths>().toHaveProperty("/v1/messages");
@@ -35,6 +37,12 @@ describe("generated OpenAPI types", () => {
     expectTypeOf<paths>().toHaveProperty("/v1/sms_request_schedules/{id}");
     expectTypeOf<paths>().toHaveProperty("/v1/sms_request_schedules/{id}/disable");
     expectTypeOf<paths>().toHaveProperty("/v1/sms_request_schedules/{id}/enable");
+  });
+
+  it("describe the preview of an SMS", () => {
+    expectTypeOf<PreviewSmsResult["encoding"]>().toEqualTypeOf<"gsm" | "unicode">();
+    expectTypeOf<PreviewSmsResult["parts"]>().toEqualTypeOf<number>();
+    expectTypeOf<PreviewSmsResult["credits"]>().toEqualTypeOf<number>();
   });
 
   it("let a status's clientRequestId be null", () => {

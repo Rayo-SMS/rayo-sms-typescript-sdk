@@ -70,6 +70,7 @@ npm ci
 │   ├── list-messages.ts         # GET /v1/messages: query, message and page types, checks
 │   ├── list-sms-credit-sales.ts # GET /v1/sms_credit_sales: query, order and page types, checks
 │   ├── pagination.ts            # Shared list query checks and the page-by-page iterator
+│   ├── preview-sms.ts           # POST /v1/preview_sms: request and result types, checks
 │   ├── rfc3339.ts               # Internal RFC 3339 date-time check
 │   ├── schedules.ts             # Delete, disable and enable a schedule: result types, checks
 │   ├── send-sms.ts              # POST /v1/send_sms: request and result types, checks
@@ -83,6 +84,7 @@ npm ci
 │   ├── list-messages.test.ts    # listMessages() and messages(): queries, pages, iteration
 │   ├── list-sms-credit-sales.test.ts # listSmsCreditSales() and smsCreditSales()
 │   ├── openapi-types.test-d.ts  # Type tests for the generated types
+│   ├── preview-sms.test.ts      # previewSms() requests and checks
 │   ├── retries.test.ts          # Retries of read requests, and none for sends
 │   ├── schedules.test.ts        # deleteSchedule(), disableSchedule() and enableSchedule()
 │   ├── send-sms.test.ts         # sendSms() requests, schedules and checks

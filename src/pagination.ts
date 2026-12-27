@@ -39,17 +39,19 @@ export function toQueryRecord(query: unknown, method: string): Record<string, un
 export const LIST_QUERY_FIELDS: readonly string[] = ["sort", "dateFrom", "dateTo", "cursor"];
 
 /**
- * Throws for a field the endpoint does not take, so that a misspelled filter cannot silently list
- * everything.
+ * Throws for a field the endpoint does not take, even an `undefined` one, so that a misspelled field
+ * cannot be silently ignored: a list would then have everything in it, and a preview the price of
+ * another country. `subject` is what the error says has no such field.
  */
 export function rejectUnknownFields(
   query: Record<string, unknown>,
   fields: readonly string[],
+  subject = "query",
 ): void {
   const unknown = Object.keys(query).find((field) => !fields.includes(field));
   if (unknown !== undefined) {
     throw new RayoSmsInvalidArgumentError(
-      `The query has no '${unknown}' field. It takes ${fields.join(", ")}.`,
+      `The ${subject} has no '${unknown}' field. It takes ${fields.join(", ")}.`,
     );
   }
 }

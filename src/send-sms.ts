@@ -50,7 +50,10 @@ export interface SendSmsRequest {
    * `306900000001`: one number, several separated by `;` or `,`, or an array. The API also takes
    * new lines and spaces as separators, but spaces only when the numbers have no spaces in them.
    *
-   * Without a `toGroup`, the API rejects a text that has no number in it, such as `;`, with a `422`.
+   * The API can't send to a number that is too short or too long, or that starts with `+` or `00`
+   * without the country code of a supported country after it. It sends to the others, and records an
+   * SMS with the status `failure` for each such number. Without a `toGroup`, it rejects the request
+   * with a `422` when there is no number that it can send to.
    */
   toMobileNumber?: string | readonly string[] | undefined;
   /**

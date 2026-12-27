@@ -2,9 +2,9 @@
 
 Official TypeScript and JavaScript SDK for the Rayo SMS Gateway API.
 
-Send an SMS now or schedule it, once or repeatedly; delete, disable and enable a schedule; check an
-SMS's delivery status and your balance; list your sent messages and credit orders; and verify the
-delivery status callbacks the API sends you.
+Send an SMS now or schedule it, once or repeatedly; preview how many parts it needs and what it costs;
+delete, disable and enable a schedule; check an SMS's delivery status and your balance; list your sent
+messages and credit orders; and verify the delivery status callbacks the API sends you.
 
 > **Version 0.x.** The SDK covers the whole public API, but until 1.0 a minor version (0.2, 0.3...)
 > may still change its interface. Every change is listed in the [changelog](CHANGELOG.md).
@@ -58,13 +58,13 @@ const { smsServerRequestId } = await client.sendSms({
 
 CommonJS works the same way: `const { RayoSmsClient } = require("@rayo-sms/sdk");`.
 
-| Option       | Description                                                                                                                                                                 |
-| ------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `apiKey`     | Required. Your API key. A leading `Bearer ` is ignored.                                                                                                                     |
-| `baseUrl`    | Required. `https://<base-url>`, with or without the `/v1` path. Plain `http` only for local development hosts (`localhost`, `*.localhost`, `*.test`, `127.0.0.1`, `[::1]`). |
-| `timeoutMs`  | How long to wait for each response, in milliseconds, up to `2147483647` (about 24.8 days). Defaults to `10000`.                                                             |
-| `fetch`      | A `fetch` to use instead of the runtime's, for example to go through a proxy.                                                                                               |
-| `maxRetries` | How many times to retry a read request that failed with a connection error, a timeout, `429` or a `5xx`: `0` to `10`. Defaults to `2`. Sends are never retried.             |
+| Option       | Description                                                                                                                                                                  |
+| ------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `apiKey`     | Required. Your API key. A leading `Bearer ` is ignored.                                                                                                                      |
+| `baseUrl`    | Required. `https://<base-url>`, with or without the `/v1` path. Plain `http` only for local development hosts (`localhost`, `*.localhost`, `*.test`, `127.0.0.1`, `[::1]`).  |
+| `timeoutMs`  | How long to wait for each response, in milliseconds, up to `2147483647` (about 24.8 days). Defaults to `10000`.                                                              |
+| `fetch`      | A `fetch` to use instead of the runtime's, for example to go through a proxy.                                                                                                |
+| `maxRetries` | How many times to retry a read request or a preview that failed with a connection error, a timeout, `429` or a `5xx`: `0` to `10`. Defaults to `2`. Sends are never retried. |
 
 ## Sending an SMS (`POST /v1/send_sms`)
 
@@ -97,10 +97,22 @@ The API answers with a `422`, which is a `RayoSmsApiError`, and sends nothing wh
 - the text has more than 1000 characters;
 - any of the groups is not one of yours: nothing is sent to the other groups either;
 - `callbackId` is not the id of one of your callbacks;
-- there is no recipient, for example when `toMobileNumber` has only separators.
+- there is no recipient, for example when `toMobileNumber` has only separators;
+- there is no `toGroup`, and the API can't send to any of the numbers in `toMobileNumber`.
+  `resultDescription` names the numbers, up to 10 of them, with the reasons.
 
-A malformed mobile number is not refused this way. The API accepts the request and sends to the other
-recipients, but creates no SMS for that number, so `checkStatus()` doesn't list it.
+The API can't send to a mobile number that:
+
+- starts with `+` or `00`, without the country code of a supported country after it. This includes a
+  national number with a `+` by mistake;
+- or is too short or too long, counting its country code. The API adds the country code of your account
+  to a number that doesn't have one.
+
+When there is a `toGroup`, or another number is valid, such a number doesn't stop the rest. The API
+accepts the request, sends to the others, and records an SMS with the status `failure`, which costs no
+credits, for each number that it can't send to. `checkStatus()`, `listMessages()` and the delivery status
+callback report it, with a `mobileNumber` that is as you gave it, without spaces and punctuation, so it
+can start with `+` or `00`. In the last two, `errorDescription` has the reason.
 
 The SDK itself rejects a request without a `fromLabel`, an `smsBody` or any recipient before sending
 it: see [Errors](#errors).
@@ -118,6 +130,49 @@ it: see [Errors](#errors).
 }
 ```
 
+## Previewing the cost of an SMS (`POST /v1/preview_sms`)
+
+Find out how many parts a text needs, and how many credits it costs for one recipient, before you send
+it. Nothing is sent or stored, and no credits are used:
+
+```ts
+const preview = await client.previewSms({
+  smsBody: "Your order has shipped.",
+  toMobileNumber: "306900000001", // optional: its country sets the price
+});
+```
+
+```ts
+{
+  requestId: "7d6939ec-7213-4bf9-9b41-2902b54cfa71",
+  destinationCountry: "GR", // the country of the price
+  encoding: "gsm", // or "unicode"
+  characters: 23,
+  parts: 1,
+  creditsPerPart: 1,
+  credits: 1, // parts × creditsPerPart, for one recipient
+}
+```
+
+Without `toMobileNumber`, the price is the one for the country of your account. Give one number at most:
+the API answers with a `422` to a list, and to a number that `sendSms()` can't send to. The SDK rejects
+any other field, such as `toGroup`, before it calls the API, so give it only these two and not a whole
+`sendSms()` request.
+
+| `encoding` | When                                                                                    | One part             | More parts          |
+| ---------- | --------------------------------------------------------------------------------------- | -------------------- | ------------------- |
+| `gsm`      | Every character is in the GSM alphabet or can be converted to it, as Greek letters can. | Up to 160 characters | 153 characters each |
+| `unicode`  | Any other character, such as an emoji, makes the whole SMS Unicode.                     | Up to 70 characters  | 67 characters each  |
+
+- `characters` can differ from the length of your text. In `gsm`, each of `^ { } \ [ ~ ] | €` counts as
+  2; in `unicode`, most emojis count as 2 or more.
+- In a text of more than 70 characters, the API removes the accents of Greek letters and the quotes `«`
+  and `»`, and replaces a few other characters with similar ones, so that it needs fewer parts.
+- In a `gsm` SMS, small Greek letters arrive as capitals.
+- Sending the same text costs what the preview says, unless prices change in the meantime. In the rare
+  case that the mobile network operators count the parts differently, you pay for the parts that were
+  used.
+
 ## Scheduling an SMS
 
 Give a `schedule` to send later. Date-times are a `Date`, or an RFC 3339 string with an offset (`Z`
@@ -125,7 +180,8 @@ or `+hh:mm`), such as `2026-12-31T09:30:00+02:00`. A string without an offset is
 the API could not tell which time you mean.
 
 The API checks the sender id, the recipients and the text when you create the schedule, as it does for
-an SMS sent now. If it answers with a `422`, no schedule was created.
+an SMS sent now. If it answers with a `422`, no schedule was created. If it can't send to some of the
+numbers, they get a `failure` every time the schedule runs.
 
 Once, at least five minutes from now:
 
@@ -195,16 +251,16 @@ for (const { mobileNumber, status } of statuses) {
 }
 ```
 
-| Status               | Meaning                                            | Final |
-| -------------------- | -------------------------------------------------- | ----- |
-| `new`, `temp_locked` | Accepted, not yet sent.                            | No    |
-| `error`              | A temporary error: the SMS will be tried again.    | No    |
-| `sent`               | Sent out, waiting for the delivery report.         | No    |
-| `delivered`          | Delivered to the handset.                          | Yes   |
-| `not_delivered`      | Sent out, but not delivered.                       | Yes   |
-| `unknown_delivery`   | Sent out, but whether it was delivered is unknown. | Yes   |
-| `failure`            | Every attempt to send it failed.                   | Yes   |
-| `processing_error`   | It could not be processed and was not sent.        | Yes   |
+| Status               | Meaning                                                                                                                    | Final |
+| -------------------- | -------------------------------------------------------------------------------------------------------------------------- | ----- |
+| `new`, `temp_locked` | Accepted, not yet sent.                                                                                                    | No    |
+| `error`              | A temporary error: the SMS will be tried again.                                                                            | No    |
+| `sent`               | Sent out, waiting for the delivery report.                                                                                 | No    |
+| `delivered`          | Delivered to the handset.                                                                                                  | Yes   |
+| `not_delivered`      | Sent out, but not delivered.                                                                                               | Yes   |
+| `unknown_delivery`   | Sent out, but whether it was delivered is unknown.                                                                         | Yes   |
+| `failure`            | Every attempt to send it failed, or none was made, because the mobile number is not valid or its country is not supported. | Yes   |
+| `processing_error`   | It could not be processed and was not sent.                                                                                | Yes   |
 
 `DELIVERY_STATUSES` and `FINAL_DELIVERY_STATUSES` list them.
 
@@ -215,7 +271,7 @@ for (const { mobileNumber, status } of statuses) {
 - When no SMS is found, `checkStatus()` rejects with a `RayoSmsApiError` whose `status` is `404`. That
   doesn't always mean the id is wrong: the API creates a request's SMS moments after accepting it, and
   a scheduled SMS has none until the schedule sends it, so try again later. It stays `404` for good
-  when the request produced no SMS, e.g. no recipient was valid, or the same message had already been
+  when the request produced no SMS, e.g. its group has no contacts, or the same message had already been
   sent to the recipients recently.
 
 To be told about status changes instead of asking, set `callbackWhenProcessedFlag` when sending and
@@ -434,7 +490,8 @@ try {
   await client.sendSms(request);
 } catch (error) {
   if (error instanceof RayoSmsApiError && error.status === 422) {
-    console.error("Rejected:", error.resultDescription);
+    // Not resultDescription, message or body: they can contain mobile numbers.
+    console.error("Rejected:", error.status, error.error);
   } else if (error instanceof RayoSmsConnectionError) {
     // The SMS may or may not have been accepted: see "Retries" below.
   } else {
@@ -443,12 +500,19 @@ try {
 }
 ```
 
+**Mobile numbers in errors.** The `resultDescription`, the `message` and the `body` of a
+`RayoSmsApiError` can contain recipients' mobile numbers: when the API can't send to any of the numbers,
+its answer names up to 10 of them. `resultDescription` has the details of what went wrong, so read it
+while you develop, but keep all three out of your logs and your error tracker, which usually records the
+`message` by itself.
+
 ### Retries
 
-Read requests, such as `checkStatus()`, `getBalance()` and every page of a list, are retried automatically when they fail
-with a connection error, a timeout, `429` or a `5xx`: twice by default (set `maxRetries` to change
-it). The client waits about 0.5 s before the first retry and twice as long before each further one,
-or as long as the API's `Retry-After` header asks, up to a minute.
+Read requests, such as `checkStatus()`, `getBalance()` and every page of a list, and `previewSms()`,
+which changes nothing either, are retried automatically when they fail with a connection error, a
+timeout, `429` or a `5xx`: twice by default (set `maxRetries` to change it). The client waits about
+0.5 s before the first retry and twice as long before each further one, or as long as the API's
+`Retry-After` header asks, up to a minute.
 
 `sendSms()` is never retried. A send that timed out or failed with a `5xx` may still have been
 accepted, and sending it again could deliver the SMS twice. Give every SMS a `clientRequestId`, and

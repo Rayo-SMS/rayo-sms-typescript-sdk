@@ -28,6 +28,12 @@ import {
 } from "./list-sms-credit-sales.ts";
 import { paginate, toQueryRecord } from "./pagination.ts";
 import {
+  type PreviewSmsRequest,
+  type PreviewSmsResult,
+  toPreviewSmsBody,
+  toPreviewSmsResult,
+} from "./preview-sms.ts";
+import {
   type DeleteScheduleResult,
   type ScheduleStateChangeResult,
   toDeleteScheduleResult,
@@ -86,9 +92,9 @@ export interface RayoSmsClientOptions {
    */
   fetch?: typeof fetch | undefined;
   /**
-   * How many times to retry a read request (such as `checkStatus()` or `getBalance()`) that failed
-   * with a connection error, a timeout, `429` or a `5xx`, from 0 to {@link MAX_RETRIES}. Defaults
-   * to 2. The client waits longer before each retry, or as long as the API's `Retry-After` header
+   * How many times to retry a read request (such as `checkStatus()` or `getBalance()`) or a
+   * `previewSms()` that failed with a connection error, a timeout, `429` or a `5xx`, from 0 to
+   * {@link MAX_RETRIES}. Defaults to 2. The client waits longer before each retry, or as long as the API's `Retry-After` header
    * says. Sends and changes to schedules are never retried.
    */
   maxRetries?: number | undefined;
@@ -174,12 +180,16 @@ export class RayoSmsClient {
    * have been delivered. If it rejects with a {@link RayoSmsConnectionError} or a `5xx`
    * {@link RayoSmsApiError}, look the message up by its `clientRequestId` before sending it again.
    *
+   * A mobile number that the API can't send to doesn't stop the others: it gets the status `failure`,
+   * which `checkStatus()`, `listMessages()` and the delivery status callback report.
+   *
    * @returns The API's answer: `smsServerRequestId` identifies an SMS sent now, and
    *   `smsRequestScheduleId` identifies the schedule of one sent later.
    * @throws {RayoSmsInvalidArgumentError} The request is incomplete or malformed; nothing was sent.
    * @throws {RayoSmsApiError} The API rejected the request, e.g. `401` for the API key or `422`
-   *   for an unknown group or `callbackId`, a text that is too long, or a sender id that is unknown,
-   *   not active or not confirmed. After a `422`, nothing was sent or scheduled.
+   *   for an unknown group or `callbackId`, a text that is too long, a sender id that is unknown,
+   *   not active or not confirmed, or, without a `toGroup`, no mobile number that it can send to.
+   *   After a `422`, nothing was sent or scheduled.
    * @throws {RayoSmsConnectionError} No response arrived, or none in time ({@link RayoSmsTimeoutError}).
    */
   async sendSms(request: SendSmsRequest, options?: RequestOptions): Promise<SendSmsResult> {
@@ -192,6 +202,41 @@ export class RayoSmsClient {
       retry: false,
     });
     return toSendSmsResult(status, data);
+  }
+
+  /**
+   * Returns how many parts an SMS needs and how many credits it costs for one recipient, before you
+   * send it (`POST /v1/preview_sms`). Nothing is sent or stored, and no credits are used.
+   *
+   * ```ts
+   * const { parts, credits } = await client.previewSms({
+   *   smsBody: "Your order has shipped.",
+   *   toMobileNumber: "306900000001",
+   * });
+   * ```
+   *
+   * The price is the one of the country of `toMobileNumber`, or of your account's country without
+   * it. It is what the same text costs when you send it, unless prices change in the meantime or, in
+   * rare cases, the mobile network operators count its parts differently.
+   *
+   * @throws {RayoSmsInvalidArgumentError} The request is incomplete or malformed, or has a field that
+   *   a preview does not take, such as `toGroup`; nothing was sent.
+   * @throws {RayoSmsApiError} `422` for a text that is too long or a `toMobileNumber` that is not one
+   *   mobile number of a supported country (its `error` says which), or `401` for the API key.
+   * @throws {RayoSmsConnectionError} No response arrived, even after the retries.
+   */
+  async previewSms(
+    request: PreviewSmsRequest,
+    options?: RequestOptions,
+  ): Promise<PreviewSmsResult> {
+    const { status, data } = await this.#request({
+      method: "POST",
+      path: "preview_sms",
+      body: toPreviewSmsBody(request),
+      signal: options?.signal,
+      retry: true,
+    });
+    return toPreviewSmsResult(status, data);
   }
 
   /**
@@ -209,7 +254,7 @@ export class RayoSmsClient {
    *
    * The API creates a request's outgoing SMS moments after it accepts the request, and a scheduled
    * SMS has none until the schedule sends it, so such a request is not found yet. A request that
-   * produced no SMS (no valid recipient, or a duplicate of a recent message) is never found.
+   * produced no SMS (a group without contacts, or a duplicate of a recent message) is never found.
    *
    * @throws {RayoSmsInvalidArgumentError} Not exactly one id was given; nothing was sent.
    * @throws {RayoSmsApiError} `404` when no SMS of the request is found, `401` for the API key.

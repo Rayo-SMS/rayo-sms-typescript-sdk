@@ -99,6 +99,16 @@ describe("sendSms", () => {
     });
   });
 
+  it("leaves it to the API to check the numbers, so that a wrong one doesn't stop the rest", async () => {
+    expect(
+      await sentBody({
+        fromLabel: "MyShop",
+        toMobileNumber: ["+999000000001", MOBILE_NUMBER, "30690"],
+        smsBody: "Hi",
+      }),
+    ).toMatchObject({ toMobileNumber: `+999000000001;${MOBILE_NUMBER};30690` });
+  });
+
   it("passes a string of numbers on as given, whatever separates them", async () => {
     const toMobileNumber = `${MOBILE_NUMBER} ${OTHER_MOBILE_NUMBER}\n306900000003`;
     expect(await sentBody({ fromLabel: "MyShop", toMobileNumber, smsBody: "Hi" })).toMatchObject({
@@ -181,6 +191,12 @@ describe("sendSms", () => {
       { toMobileNumber: ";", toGroup: ";" },
       "Recipients are missing",
       "ERROR: at least one of toMobileNumber and toGroup must have a recipient",
+    ],
+    [
+      "mobile numbers that it can't send to",
+      { toMobileNumber: "+999000000001;30690" },
+      "Recipients are invalid",
+      "ERROR: toMobileNumber has no mobile number that we can send to: +999000000001 (The country of the mobile number is not supported), 30690 (It is not a valid mobile number)",
     ],
   ])("passes on the API's 422 for %s", async (_case, fields, reason, resultDescription) => {
     const { fetch, requests } = fakeFetch(() =>

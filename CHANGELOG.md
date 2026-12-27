@@ -8,6 +8,31 @@ is tagged in git (e.g. `v1.0.0`).
 
 ## [Unreleased]
 
+### Added
+
+- Preview an SMS before you send it with `previewSms()` (`POST /v1/preview_sms`): the parts it needs, its encoding and
+  the credits it costs for one recipient, priced for the country of `toMobileNumber` or, without one, of your account.
+  Nothing is sent and no credits are used. Like the read requests, it is retried automatically. The SDK rejects any other
+  field, such as `toGroup`, with `RayoSmsInvalidArgumentError`.
+
+### Changed
+
+- **The API now tells you about the mobile numbers that it can't send to:** the ones that are too short or too long,
+  which it used to ignore, and the ones that start with `+` or `00` without the country code of a supported country
+  after it, which it used to change to a wrong number of your account's country. This applies to every version of the
+  SDK, whose code for sending has not changed:
+  - `sendSms()`, now or with a `schedule`, rejects with a `RayoSmsApiError` whose `status` is `422` when there is no
+    `toGroup` and none of the numbers is valid. It used to succeed. `resultDescription` has the numbers and the reasons.
+  - When another number is valid, or there is a `toGroup`, `sendSms()` succeeds as before. Each number that the API can't
+    send to now gets an SMS with the status `failure`, which costs no credits, in `checkStatus()`, `listMessages()` and
+    the delivery status callback.
+  - So `failure` no longer means only that every attempt to send the SMS failed, and the `mobileNumber` of such an SMS is
+    as you gave it, without spaces and punctuation: it can start with `+` or `00`.
+- **Check what you log.** The `resultDescription`, the `message` and the `body` of a `RayoSmsApiError` can now contain
+  recipients' mobile numbers, because the `422` for a `sendSms()` without any valid number names up to 10 of them. The
+  README's example logs `status` and `error` instead.
+- The README and the descriptions of the types say which numbers the API can't send to.
+
 ## [0.3.1] - 2026-12-25
 
 The API now refuses an SMS or a schedule that it can't send as asked, where it used to answer with a success.

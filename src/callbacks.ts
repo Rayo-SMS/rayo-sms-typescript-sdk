@@ -7,7 +7,8 @@ import { isRecord } from "./is-record.ts";
  * A delivery status update, as the API sends it to your callback URL: the outgoing SMS
  * (`internalSmsOutDeliveryId`, the `id` of a listed message), the request that sent it
  * (`smsServerRequestId`, and `clientRequestId` when you gave one), and its new `status`.
- * `errorDescription` is there only when the API recorded one.
+ * `errorDescription` is there only when the API recorded one. For a number that the API can't send to,
+ * `status` is `failure`, and `mobileNumber` is the one you gave, without spaces and punctuation.
  *
  * The API leaves out every blank value. `smsServerRequestId` is typed as always there, but it is
  * missing for an SMS sent before June 2016 (whose listed message has `smsServerRequestId: null`):
